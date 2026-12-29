@@ -203,13 +203,14 @@ Expected USB root layout:
 ## 6. Known Quirks & Hardware Limits
 
 - **GPU-Z Shader/TMU Readout Quirk:** On `TU104 10DE:1E89`, GPU-Z (`2.72.0`) only counts TPCs from `GPC1..5` and displays `2304 Unified / 144 TMUs`, while `nvapi64.dll`, `nvcuda.dll` (all 44 distinct `%smid` `0..43`), `ssdiag`, DirectX, and 3D benchmarks all detect and actively utilize all **44 SM / 2,816 CUDA / 176 TMUs**.
-- **Memory Bus / VRAM Cannot Be Software-Unlocked:** Retail 6 GB RTX 2060 PCBs physically populate only 6 GDDR6 chips (`192-bit`, 3 FBP controllers); the remaining 2 memory footprints on the PCB are empty, so enabling the 4th FBP in software cannot train non-existent DRAM chips.
+- **Memory Bus / L2 / ROPs & Hardware BGA Mod Notes:** Retail 6 GB RTX 2060 PCBs physically populate only 6 GDDR6 chips (`192-bit`, 3 FBP controllers); the remaining 2 footprints are empty. Software-only DRAM-less L2/ROP unlocking is blocked by Turing's silicon wiring (no inter-FBP `LTC → FBPA` crossbar and global `NUM_ACTIVE_LTCS` address/ROP/CBC hashing). For hardware modders considering BGA GDDR6 soldering (including **`256-bit / 8 GB`** full-FBP and **`224-bit / 7 GB` `HALF_FBPA`** single-healthy-LTC blueprints + pre-solder defect fuse screening), plus a complete `TU104-150` fixed-function engine audit (`NVDEC1`, `NVENC`, `CE`, `L2 slices`), see **[`docs/tu104-fbp-ltc-rop-nvdec-research.md`](docs/tu104-fbp-ltc-rop-nvdec-research.md)**.
 - **VRM & Power Limits:** Unlocking 30 → 44 SM increases power density. On a single 8-pin + PCIe slot card (`225 W` electrical limit), staying around `105%–115%` (`199–218 W`) with proper fan curves and confirming stability in OCCT is recommended over running 225 W continuously.
 
 ---
 
 ## 7. Repository Contents
 
+- [`docs/tu104-fbp-ltc-rop-nvdec-research.md`](docs/tu104-fbp-ltc-rop-nvdec-research.md) — Verified Turing `TU104` `FBP`/`FBPA`/`ROP_L2`/`HALF_FBPA` fuse map, why DRAM-less L2/ROP fails in software, theoretical BGA GDDR6 soldering (`256-bit` & `224-bit HALF_FBPA`) blueprints, and `NVDEC1` / fixed-function engine audit
 - [`patches/tu104-gpc0-flr.patch`](patches/tu104-gpc0-flr.patch) — Clean unified diff against `physicsdolphin/nv-uefi-unlocker@2b2b841` (`loader/src/main.rs`, `loader/src/tx.rs`, `loader/src/exp_gpc0.rs`)
 - [`src/exp_gpc0.rs`](src/exp_gpc0.rs) — Standalone source of the volatile Two-Pass PCIe FLR module
 - [`configs/tx-exp-gpc0-flr.txt`](configs/tx-exp-gpc0-flr.txt) & [`configs/tx.ini.example`](configs/tx.ini.example) — Sanitized opt-in marker and example configuration
