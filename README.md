@@ -1,3 +1,5 @@
+**English** | [Русский](README.ru.md)
+
 # World's First Pure-Software Volatile Unlock of Whole-Disabled `GPC0` on NVIDIA Turing (`TU104`)
 
 > **World's first pure-software, 100% volatile awakening of a whole-disabled Graphics Processing Cluster (`GPC0`) on NVIDIA Turing silicon** — achieved via **Two-Pass PCIe FLR** in UEFI, with **no VBIOS flashing, no soldering, and no OTP fuse writes**.

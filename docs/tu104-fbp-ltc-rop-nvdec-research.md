@@ -1,3 +1,5 @@
+**English** | [Русский](tu104-fbp-ltc-rop-nvdec-research.ru.md) · [← Back to README](../README.md)
+
 # Turing `TU104` Memory Subsystem (`FBP` / `FBPA` / `ROP_L2` / `HALF_FBPA`) & Engine Research
 
 Deep hardware/firmware research note on **NVIDIA Turing `TU104`** (`RTX 2060 6 GB TU104-150-A1`, `10DE:1E89`, compared register-by-register against an uncut `RTX 2080 SUPER TU104-450`).
