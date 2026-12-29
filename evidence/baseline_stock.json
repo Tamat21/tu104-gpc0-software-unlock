@@ -1,0 +1,42 @@
+{
+  "timestamp": "2026-12-29 02:30:51",
+  "ssdiag": {
+    "exit_code": 0,
+    "verdict": "NOT_UNLOCKED",
+    "canary": "cleared",
+    "ss0": "0x10140000",
+    "ss1": "0x00000006",
+    "readout": "0x00400080",
+    "active_tpcs": 15,
+    "active_sms": 30,
+    "bar1_mib": 8192,
+    "gpc_rows": [
+      "GPC0  [OFF] [OFF] [OFF] [OFF]   0 TPC / 0 SM (GPC disabled)",
+      "GPC1  [OFF] [ ON] [ ON] [ ON]   3 TPC / 6 SM",
+      "GPC2  [OFF] [ ON] [ ON] [ ON]   3 TPC / 6 SM",
+      "GPC3  [OFF] [ ON] [ ON] [ ON]   3 TPC / 6 SM",
+      "GPC4  [DEF] [ ON] [ ON] [ ON]   3 TPC / 6 SM",
+      "GPC5  [ ON] [DEF] [ ON] [ ON]   3 TPC / 6 SM"
+    ]
+  },
+  "cuda": {
+    "device": "NVIDIA GeForce RTX 2060",
+    "cc": "7.5",
+    "driver_sm_count": 30,
+    "cuda_cores": 1920,
+    "distinct_smids": 30,
+    "smid_range": "0..29",
+    "sm_fp32_errors": 0,
+    "sm_changed_id": 0,
+    "fp32_tflops": 7.88,
+    "fp32_clock_mhz": 1717,
+    "fp32_power_w": 58.2,
+    "wmma_fp16_f32_tflops": 31.74,
+    "wmma_clock_mhz": 2070,
+    "wmma_power_w": 86.4,
+    "wmma_max_err": 0.0,
+    "wmma_nan_count": 0,
+    "temp_c": 45,
+    "driver": "621.47"
+  }
+}

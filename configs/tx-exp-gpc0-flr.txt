@@ -1,0 +1,2 @@
+# Opt-in marker file: place at root of USB boot partition or ESP (\tx-exp-gpc0-flr.txt)
+# Enables volatile Two-Pass PCIe FLR GPC0 awakening on Turing TU104.

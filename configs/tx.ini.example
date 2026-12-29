@@ -1,0 +1,18 @@
+# Example nv-uefi-unlocker tx.ini for Turing TU104 Two-Pass FLR GPC0 unlock
+# Place alongside \tx-exp-gpc0-flr.txt on your USB stick (always test on USB first!) or ESP.
+
+[tx]
+# Unlocks all non-defective [OFF] TPCs while keeping factory [DEF] TPCs disabled
+tpc_unlock = all-off
+
+# Use 'verbose' during initial USB testing; switch to 'quiet' once verified
+output = verbose
+
+# Acknowledge experimental volatile fuse override (required by upstream loader)
+i_know_what_i_am_doing = 3
+
+# Keep logs disabled on permanent ESP installs so the ESP partition never fills up
+# preserve_log = true
+
+# Optional: replace with your Windows ESP disk GPT GUID to auto-chainload Windows
+# chain_target_disk = 00000000-0000-0000-0000-000000000000

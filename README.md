@@ -1,0 +1,181 @@
+# TU104 Whole-Disabled GPC0 Software Unlock (Two-Pass PCIe FLR)
+
+A **100% volatile, software-only** UEFI method (built as an opt-in patch on top of [`physicsdolphin/nv-uefi-unlocker`](https://github.com/physicsdolphin/nv-uefi-unlocker)) that awakens a **whole-disabled Graphics Processing Cluster (`GPC0`)** on NVIDIA Turing **TU104** silicon at boot — **no VBIOS flashing, no soldering, no OTP fuse writes**.
+
+Verified on a retail **Palit GeForce RTX 2060 GamingPro OC 6 GB (`TU104-150-A1`, PCI ID `10DE:1E89`)**:
+- **Cores:** `30 SM / 1,920 CUDA / 120 TMU / 30 RT` → **`44 SM / 2,816 CUDA / 176 TMU / 44 RT`** (**`+46.7%` cores**, surpassing RTX 2070 SUPER's 40 SM)
+- **Active GPCs:** `5/6` (`GPC0` completely disabled at cold boot) → **`6/6` GPCs live** (`22/22` healthy TPCs enabled; both factory `[DEF]` TPCs isolated and kept disabled)
+- **Tensor FP16→FP32 (WMMA):** `29.76 TFLOPS` (stock) / `31.74 TFLOPS` (stock OC) → **`77.83 TFLOPS` (`2.62×`)**
+- **Unigine Superposition (1080p Medium):** `14,912` (stock) → `17,494` (44 SM stock clocks, `+17.3%`) → **`18,889`** (44 SM + OC, **`+26.7%` vs stock**, **`+17.7%` vs stock OC**)
+- **Stability:** **0 errors** in **OCCT 3D Adaptive (Extreme)** (`04:27` at `218.5 W`) and **0 `nvlddmkm` resets**
+
+> [!IMPORTANT]
+> **100% Volatile & Reversible Safety Invariants:**
+> - `FUSE_WDATA` (`0x2100c`) is **never written**.
+> - `CMD_WRITE` / OTP fuse burning is **never issued**.
+> - VBIOS flash ROM is **never modified**.
+> - A **full cold power-off** (shutdown for ~5 seconds) completely clears `EN_SW_OVERRIDE` and returns the GPU to 100% factory stock (`30 SM / 1,920 CUDA`).
+> - Note: a warm reboot preserves `EN_SW_OVERRIDE` across FLR/reset; always cold power-off to revert to stock or switch profiles.
+> - **Experimental / Use at your own risk:** unlocking additional SMs increases current draw on VRM stages originally sized for the stock SKU. Always test on a USB flash drive first before installing on an ESP, monitor GPU/VRM temperatures, and stay within safe Power Limits.
+
+---
+
+## 1. Silicon Floorplan (Before vs After)
+
+Retail RTX 2060 `TU104-150-A1` boards use a salvaged `TU104` die (up to 6 GPCs × 4 TPCs = 24 TPCs / 48 SM). On this sample, `GPC0` was whole-disabled in fuses, one healthy `[OFF]` TPC was disabled on each of `GPC1..3`, and two TPCs carried factory defect flags (`[DEF]`):
+
+| Cluster | Stock (30 SM / 5 GPC) | Stage 1 Standard Unlock (36 SM / 5 GPC) | **Stage 2 Two-Pass FLR (44 SM / 6 GPC)** |
+| :--- | :--- | :--- | :--- |
+| **`GPC0`** | `[OFF] [OFF] [OFF] [OFF]` — **0 SM (GPC disabled)** | `[OFF] [OFF] [OFF] [OFF]` — 0 SM (GPC disabled) | **`[ ON] [ ON] [ ON] [ ON]` — 4 TPC / 8 SM (ALIVE!)** |
+| **`GPC1`** | `[OFF] [ ON] [ ON] [ ON]` — 3 TPC / 6 SM | `[ ON] [ ON] [ ON] [ ON]` — 4 TPC / 8 SM | **`[ ON] [ ON] [ ON] [ ON]` — 4 TPC / 8 SM** |
+| **`GPC2`** | `[OFF] [ ON] [ ON] [ ON]` — 3 TPC / 6 SM | `[ ON] [ ON] [ ON] [ ON]` — 4 TPC / 8 SM | **`[ ON] [ ON] [ ON] [ ON]` — 4 TPC / 8 SM** |
+| **`GPC3`** | `[OFF] [ ON] [ ON] [ ON]` — 3 TPC / 6 SM | `[ ON] [ ON] [ ON] [ ON]` — 4 TPC / 8 SM | **`[ ON] [ ON] [ ON] [ ON]` — 4 TPC / 8 SM** |
+| **`GPC4`** | `[DEF] [ ON] [ ON] [ ON]` — 3 TPC / 6 SM | `[DEF] [ ON] [ ON] [ ON]` — 3 TPC / 6 SM | **`[DEF] [ ON] [ ON] [ ON]` — 3 TPC / 6 SM** |
+| **`GPC5`** | `[ ON] [DEF] [ ON] [ ON]` — 3 TPC / 6 SM | `[ ON] [DEF] [ ON] [ ON]` — 3 TPC / 6 SM | **`[ ON] [DEF] [ ON] [ ON]` — 3 TPC / 6 SM** |
+| **Total** | **15 TPC / 30 SM / 1,920 CUDA** | **18 TPC / 36 SM / 2,304 CUDA** | **22 TPC / 44 SM / 2,816 CUDA (+46.7%)** |
+
+---
+
+## 2. Before & After Benchmarks
+
+**Testbed:** Palit GeForce RTX 2060 GamingPro OC 6 GB (`TU104-150-A1`, `10DE:1E89`, Samsung GDDR6 192-bit, VBIOS `90.04.63.00.F7`), Intel Core i3-10105F, 16 GB DDR4-2667, ASRock B460M Pro4 (`BAR1 = 8192 MiB`), Windows 11 25H2 (build 26200), NVIDIA Driver `621.47`.
+
+### Compute & 3D Progression
+
+| Configuration | Active SMs / CUDA | FP32 Compute | Tensor WMMA (FP16→FP32) | Superposition 1080p Med | Min / Avg / Max FPS | Max GPU Temp | Gain vs Stock |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Stock RTX 2060** (190 W) | 30 SM / 1,920 | `7.42 TFLOPS` | `29.76 TFLOPS` | `14,912` | `— / 111.54 / 142.02` | `67 °C` | Baseline |
+| **Stock + OC** (`+120/+1000`, PL 105%) | 30 SM / 1,920 | `7.88 TFLOPS` | `31.74 TFLOPS` | `16,050` | `— / 120.05 / 153.58` | `69 °C` | `+7.6%` |
+| **Stage 1 (5 GPC, no OC)** | 36 SM / 2,304 | `8.45 TFLOPS` | `71.82 TFLOPS` (`2.41×`) | — | — | — | — |
+| **Stage 2 (6 GPC `GPC0`, no OC)** | **44 SM / 2,816** | **`9.82 TFLOPS`** (`+32.3%`) | **`77.83 TFLOPS`** (`2.62×`) | **`17,494`** | `— / 130.85 / 168.68` | `71 °C` | **`+17.3%`** |
+| **Stage 2 + OC** (`+120/+1000`, PL 105% / 199.5 W) | **44 SM / 2,816** | — | — | **`18,840`** | `99.83 / 140.91 / 183.75` | `73 °C` | **`+26.3%`** (`+17.4%` vs Stock OC) |
+| **Stage 2 + OC** (`+120/+1000`, PL 115% / 218.5 W) | **44 SM / 2,816** | — | — | **`18,889`** | **`108.98`** / `141.28` / `183.97` | `76 °C` | **`+26.7%`** (`+17.7%` vs Stock OC) |
+
+> Raising Power Limit from `105%` (`199.5 W`) to `115%` (`218.5 W`) eliminated power-limit clock dips under peak scenes (holding a flat `2010 MHz` in Superposition and raising **Min FPS by `+9.2%`**, from `99.83` to `108.98`).
+
+### Benchmark & Stability Proof
+
+| Stock 30 SM (`14,912`) | Stock 30 SM + OC (`16,050`) |
+| :---: | :---: |
+| ![Stock 30 SM](assets/1_stock_30sm_14912.png) | ![Stock 30 SM OC](assets/2_stock_30sm_oc_16050.png) |
+
+| 44 SM (`GPC0` Unlocked, No OC — `17,494`) | 44 SM + OC PL 105% (`18,840`) |
+| :---: | :---: |
+| ![44 SM No OC](assets/3_44sm_17494.png) | ![44 SM OC PL105](assets/4_44sm_oc_18840.png) |
+
+| 44 SM + OC PL 115% (`18,889`, Min FPS `108.98`) | OCCT 3D Adaptive Extreme (`04:27`, `0` Errors, PL 115%) |
+| :---: | :---: |
+| ![44 SM OC PL115](assets/5_44sm_oc_pl115_18889.png) | ![OCCT 44 SM Pass](assets/6_occt_44sm_pl115_pass.png) |
+
+---
+
+## 3. Factory `[DEF]` TPC Isolation Proof (Why 44 SM Is the Physical Maximum)
+
+Using volatile overrides via a test USB stick, both factory-flagged `[DEF]` TPCs were also individually enabled and tested to verify whether they were artificially disabled or genuinely defective silicon:
+
+| Test Config | Extra TPC Enabled | CUDA FP32 / Tensor (`%smid` check) | OCCT 3D Adaptive (Extreme) | Verdict |
+| :--- | :--- | :--- | :--- | :--- |
+| **`48 SM` (24 TPC)** | `GPC4.TPC0` + `GPC5.TPC1` | **PASS** (`12.48` / `100.21 TFLOPS`, 48/48 `%smid`, `0` CUDA errs) | **CRASH** at 5–6 s (`11× nvlddmkm #153`) | Unstable in 3D |
+| **`46 SM` (23 TPC)** | `GPC4.TPC0` only | — | **CRASH** at 5 s (`3× nvlddmkm #153`) | **Confirmed hard 3D defect** |
+| **`46 SM` (23 TPC)** | `GPC5.TPC1` only | — | **`5,224` errors in 15 s** (no crash) | **Confirmed 3D/TMU/cache defect** |
+| **`44 SM` (22 TPC)** | **None (`all-off` only)** | **PASS** (`9.82` / `77.83 TFLOPS`, 44/44 `%smid`, `0` errs) | **PASS (`0` errors, `04:27` @ `218.5 W`)** | **100% healthy physical maximum** |
+
+Raw JSON verification captures are archived in [`evidence/`](evidence/).
+
+---
+
+## 4. Technical Deep-Dive: Why Two-Pass PCIe FLR Works
+
+### Why Standard Fuse Overrides Cannot Wake a Whole-Disabled `GPC0`
+When a Turing `TU104` boots with `OPT_GPC_DISABLE = 0x1` (`GPC0` disabled), VBIOS GFW/DevInit initializes the PRI ring, `PGRAPH` topology, `PPRIV`, `PXBAR`, and `THERM` GPC masks for **5 GPCs only**:
+- `RING_ENUM_GPC = 5`, `GR_TOPO = 0x06030005`, `THERM_206F0 = 0x3e`, `PPRIV_GPC5 = 0xbadf2025`.
+- Simply clearing `OPT_GPC_DISABLE = 0` and `OPT_PES_GPC0 = 0` in the fuse shadow registers **after** DevInit has already enumerated the PRI ring leaves `GPC0` unreachable on the PRI bus (`0xbadf2025`) — the OS driver still sees 5 GPCs or hangs on invalid PRI accesses.
+
+### The Two-Pass PCIe FLR Mechanism (`src/exp_gpc0.rs`)
+The key architectural finding is that **a clean PCIe Function-Level Reset (FLR) on Turing `TU104` preserves `EN_SW_OVERRIDE = 1` and all overridden fuse shadow registers (`OPT_GPC_DISABLE`, `OPT_PES_GPC0`, `OPT_TPC_GPC0..5`), while forcing stock VBIOS GFW/DevInit to re-run from scratch with all 6 GPCs visible**:
+
+```mermaid
+flowchart TD
+    A["Cold Boot (5 GPC / 30 SM):<br/>STAT_GPC=0x1, RING_ENUM_GPC=5"] --> B["Pass 1: Standard nv-uefi-unlocker<br/>Open FUSE PLMs (doors328) + Booter"]
+    B --> C["Re-sense Row-0/1 + Set EN_SW_OVERRIDE=1<br/>Write OPT_GPC=0, OPT_PES_GPC0=0,<br/>Safe OPT_TPC0..5 (preserving DEF|CP masks)"]
+    C --> D["Issue Clean PCIe FLR (tb::flr_phase)<br/>Fuse shadows SURVIVE FLR!"]
+    D --> E["Stock VBIOS GFW/DevInit Re-runs in 6-GPC Mode<br/>RING_ENUM_GPC=6, GR_TOPO=0x06030006,<br/>THERM_206F0=0x3f, PPRIV_GPC5=0, INTR=0"]
+    E --> F["Pass 2: Re-arm BME + Re-ignite FWSEC & Booter<br/>Restore SS0=0x88888888, SS1=0x8 (2x Tensor)"]
+    F --> G["NATIVE-GOP Recovery + Chainload Windows<br/>44 SM / 2,816 CUDA + 2x Tensor Live!"]
+```
+
+### Exact Verified Register Transitions (from [`evidence/flr_run3_loader.sanitized.log`](evidence/flr_run3_loader.sanitized.log))
+
+| Register / Field | `PRE` (Cold Boot) | `AFTER-FUSE` | `POST-FLR` | `POST-PASS2` (Handoff) |
+| :--- | :---: | :---: | :---: | :---: |
+| `EN_SW_OVERRIDE` | `0x1` | `0x1` | **`0x1` (survived!)** | `0x1` |
+| `STAT_GPC` / `OPT_GPC` | `0x1` / `0x1` | `0x0` / `0x0` | **`0x0` / `0x0`** | `0x0` / `0x0` |
+| `STAT_PES0` / `OPT_PES0` | `0x7` / `0x3` | `0x4` / `0x0` | **`0x4` / `0x0`** | `0x4` / `0x0` |
+| `PTOP_FS` | `0x3f` | `0x1d` | **`0x1d`** | `0x1d` |
+| `THERM_206F0` (GPC mask) | `0x3e` (5 GPC) | `0x3e` | **`0x3f` (6 GPC!)** | **`0x3f`** |
+| `THERM_206E4` | `0xc98` | `0xc98` | **`0xe48`** | **`0xe48`** (OS: `0xe18`) |
+| `RING_ENUM_GPC` | `0x5` | `0x5` | **`0x6`** | **`0x6`** |
+| `GR_TOPO` | `0x06030005` | `0x06030005` | **`0x06030006`** | **`0x06030006`** |
+| `PPRIV_GPC5` | `0xbadf2025` | `0xbadf2025` | **`0x00000000`** | **`0x00000000`** |
+| `STAT_TPC0..5` | `[3f,31,31,31,31,32]` | `[30,30,30,30,31,32]` | `[30,30,30,30,31,32]` | `[30,30,30,30,31,32]` |
+| `SS0` / `SS1` (2× Tensor) | `0x88888888` / `0x8` | `0x88888888` / `0x8` | `0x0` / `0x0` (reset) | **`0x88888888` / `0x8`** |
+| `PDISP` / `INTR` | `0xc5700400` / `0x0` | `0xc5700400` / `0x0` | `0xc5700400` / `0x0` | `0xc5700400` / `0x0` |
+
+### Key Implementation Details (Lessons Learned)
+1. **Use exact `cmp_fuse_core` DEF/CP masks:** Reading `TPC_EDIT_DEFECTIVE` and `TPC_EDIT_DISABLE_CP` ensures factory-defective TPCs remain disabled while every healthy `[OFF]` TPC (including all 4 TPCs in `GPC0`) is cleared.
+2. **Do not touch PLM-protected `THERM_206F0` manually:** Writing `THERM_206F0` directly triggers `RING_INTR0 = 0x100`. Letting stock VBIOS DevInit re-run across PCIe FLR updates `THERM_206F0` (`0x3e → 0x3f`) and `THERM_206E4` automatically with zero interrupts.
+3. **Post-FLR `PGRAPH IN_RESET` (`0xbadf1200`) is expected pre-OS:** Before the OS driver lifts `PGRAPH` out of reset, all 6 `GR_UNIT0..5` read `0xbadf1200` (not `0xbadf2025` unconnected). The success predicate checks `RING_ENUM_GPC == 6`, `GR_TOPO & 0xff == 6`, `PPRIV_GPC5 == 0`, `GR_GPC5_UNIT != 0xbadf2025`, and `PDISP` alive, with fail-closed rollback on any mismatch.
+4. **Pass 2 FWSEC + Booter re-ignition:** Because Turing `FEAT_PLM` and `SS0/SS1` selectors reset across FLR, Pass 2 re-arms PCI Bus Master Enable (`cmd 0x0003 → 0x0007`), re-ignites FWSEC/WPR2, re-runs Booter to restore `SS0 = 0x88888888 / SS1 = 0x8`, and completes `NATIVE-GOP` recovery so Windows boots with full display output.
+
+---
+
+## 5. Build & Usage Instructions
+
+> [!NOTE]
+> This repository contains **source code, patches, documentation, and sanitized logs only** — it does **not** redistribute any proprietary NVIDIA firmware binaries. Follow upstream [`physicsdolphin/nv-uefi-unlocker`](https://github.com/physicsdolphin/nv-uefi-unlocker) to acquire the required firmware assets (`v67-tu10x-four-plm.bin`, `fwimage_tu10x.bin`, `booter_load_tu10x.bin`, etc.) for your GPU.
+
+### 1. Apply the Patch & Build `BOOTX64.EFI`
+```bash
+git clone https://github.com/physicsdolphin/nv-uefi-unlocker.git
+cd nv-uefi-unlocker
+git checkout 2b2b841
+
+# Apply the Two-Pass PCIe FLR GPC0 patch
+git apply /path/to/tu104-gpc0-software-unlock/patches/tu104-gpc0-flr.patch
+
+# Build the UEFI loader (requires Rust nightly + x86_64-unknown-uefi target)
+cargo build --release --manifest-path loader/Cargo.toml --target x86_64-unknown-uefi --features tx
+```
+
+### 2. Prepare a Test USB Drive (Always Test on USB First!)
+1. Build a standard Turing USB boot root using upstream `nv-uefi-unlocker` (`make-usbroot` + the `doors328` / `v67-tu10x-four-plm.bin` Turing four-PLM pivot).
+2. Replace `\EFI\BOOT\BOOTX64.EFI` on the USB stick with your newly built `BOOTX64.EFI`.
+3. Copy [`configs/tx-exp-gpc0-flr.txt`](configs/tx-exp-gpc0-flr.txt) to the **root** of the USB stick (`\tx-exp-gpc0-flr.txt`) — the experiment is **100% opt-in** and stays completely inert unless this marker file is present.
+4. Configure `\tx.ini` based on [`configs/tx.ini.example`](configs/tx.ini.example) (`tpc_unlock = all-off`, `output = verbose`, `i_know_what_i_am_doing = 3`).
+5. Boot from the USB stick, verify `EXP-GPC0: *** JACKPOT POST-FLR!! 6 GPCs LIVE` in the loader log, and stress-test in Windows (`OCCT 3D Adaptive` Extreme + CUDA/Tensor verification).
+
+---
+
+## 6. Known Quirks & Hardware Limits
+
+- **GPU-Z Shader/TMU Readout Quirk:** On `TU104 10DE:1E89`, GPU-Z (`2.72.0`) only counts TPCs from `GPC1..5` and displays `2304 Unified / 144 TMUs`, while `nvapi64.dll`, `nvcuda.dll` (all 44 distinct `%smid` `0..43`), `ssdiag`, DirectX, and 3D benchmarks all detect and actively utilize all **44 SM / 2,816 CUDA / 176 TMUs**.
+- **Memory Bus / VRAM Cannot Be Software-Unlocked:** Retail 6 GB RTX 2060 PCBs physically populate only 6 GDDR6 chips (`192-bit`, 3 FBP controllers); the remaining 2 memory footprints on the PCB are empty, so enabling the 4th FBP in software cannot train non-existent DRAM chips.
+- **VRM & Power Limits:** Unlocking 30 → 44 SM increases power density. On a single 8-pin + PCIe slot card (`225 W` electrical limit), staying around `105%–115%` (`199–218 W`) with proper fan curves and confirming stability in OCCT is recommended over running 225 W continuously.
+
+---
+
+## 7. Repository Contents
+
+- [`patches/tu104-gpc0-flr.patch`](patches/tu104-gpc0-flr.patch) — Clean unified diff against `physicsdolphin/nv-uefi-unlocker@2b2b841` (`loader/src/main.rs`, `loader/src/tx.rs`, `loader/src/exp_gpc0.rs`)
+- [`src/exp_gpc0.rs`](src/exp_gpc0.rs) — Standalone source of the volatile Two-Pass PCIe FLR module
+- [`configs/tx-exp-gpc0-flr.txt`](configs/tx-exp-gpc0-flr.txt) & [`configs/tx.ini.example`](configs/tx.ini.example) — Sanitized opt-in marker and example configuration
+- [`evidence/flr_run3_loader.sanitized.log`](evidence/flr_run3_loader.sanitized.log) — Complete sanitized UEFI boot log of the 6-GPC Two-Pass FLR run
+- [`evidence/baseline_stock.json`](evidence/baseline_stock.json), [`evidence/baseline_44sm_unlocked.json`](evidence/baseline_44sm_unlocked.json), [`evidence/baseline_48sm_unlocked.json`](evidence/baseline_48sm_unlocked.json) — CUDA/WMMA/`ssdiag` telemetry snapshots
+- [`assets/`](assets/) — Cropped Superposition & OCCT verification screenshots
+
+---
+
+## 8. Credits & License
+
+- Built on top of **[`physicsdolphin/nv-uefi-unlocker`](https://github.com/physicsdolphin/nv-uefi-unlocker)** — all upstream UEFI loader infrastructure, Turing FWSEC/Booter ignition, `doors328` PLM unlocking, `cmp_fuse_core`, `tb::flr_phase`, and `NATIVE-GOP` recovery belong to the upstream authors.
+- Licensed under the **GNU General Public License v2.0** — see [`LICENSE`](LICENSE).
