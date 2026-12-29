@@ -1,8 +1,8 @@
 [English](README.md) | **Русский**
 
-# Первый в мире чисто программный волатильный анлок целиком отключённого `GPC0` на NVIDIA Turing (`TU104`)
+# Первый в мире чисто программный обратимый анлок целиком отключённого `GPC0` на NVIDIA Turing (`TU104`)
 
-> **Первый в мире чисто программный, на 100% волатильный запуск целиком отключённого графического кластера (`GPC0`) на кремнии NVIDIA Turing** — реализован методом **Two-Pass PCIe FLR** в UEFI, **без прошивки VBIOS, без пайки и без прожига OTP-фьюзов**.
+> **Первый в мире чисто программный, на 100% обратимый (временный, до выключения питания) запуск целиком отключённого графического кластера (`GPC0`) на кремнии NVIDIA Turing** — реализован методом **Two-Pass PCIe FLR** в UEFI, **без прошивки VBIOS, без пайки и без прожига OTP-фьюзов**.
 
 Сделано как чистый опциональный патч поверх [`physicsdolphin/nv-uefi-unlocker`](https://github.com/physicsdolphin/nv-uefi-unlocker). В апстриме `nv-uefi-unlocker` (`v2.3.0-rc5`) ранее считалось, что топологические защёлки целого GPC невозможно обновить из EFI/рантайма; этот метод доказывает, что **перезапись теневых регистров фьюзов на Проходе 1 с последующим чистым PCIe Function-Level Reset (FLR) сохраняет `EN_SW_OVERRIDE=1` и все теневые фьюзы, одновременно заставляя родной VBIOS DevInit заново перечислить полное 6-GPC PRI-кольцо**, после чего Проход 2 заново запускает FWSEC и Booter.
 
@@ -20,13 +20,29 @@
 - **Стабильность:** **0 ошибок** в **OCCT 3D Adaptive (Extreme)** (`04:27` при `218.5 Вт`) и **0 сбросов `nvlddmkm`**
 
 > [!IMPORTANT]
-> **Инварианты безопасности (100% волатильно и обратимо):**
+> **Инварианты безопасности (100% обратимо, без записи в железо):**
 > - В `FUSE_WDATA` (`0x2100c`) **никогда не выполняется запись**.
 > - `CMD_WRITE` / прожиг OTP-фьюзов **никогда не вызывается**.
 > - Флеш-память VBIOS **не модифицируется**.
 > - **Полное холодное выключение ПК** (обесточивание на ~5 секунд) полностью сбрасывает `EN_SW_OVERRIDE` и возвращает видеокарту в 100% заводской сток (`30 SM / 1 920 CUDA`).
 > - Важно: обычная тёплая перезагрузка сохраняет `EN_SW_OVERRIDE` через FLR/reset; для возврата в сток или смены профиля всегда делайте полное выключение.
 > - **Экспериментальный метод / На свой страх и риск:** включение дополнительных SM увеличивает ток через фазы VRM, рассчитанные под стоковый SKU. Всегда сначала тестируйте с USB-флешки до установки на ESP, следите за температурами GPU/VRM и держите безопасный Power Limit.
+
+---
+
+## Поддерживаемые карты и кандидаты
+
+Метод рассчитан на видеокарты **NVIDIA Turing**, у которых **целиком отключён графический кластер (`GPC`)** (`STATUS_OPT_GPC != 0`) и открыт механизм Row-0/1 re-sense:
+
+| Видеокарта / Кристалл | Статус | Примечание |
+| :--- | :--- | :--- |
+| **RTX 2060 6 ГБ (`TU104-150-A1`, `10DE:1E89`, выкл. `GPC0`)** | **Подтверждено вживую** | Проверено на Palit GamingPro OC: **`30 → 44 SM`** (`6/6 GPC`, `2 816 CUDA`, `2× Tensor`), `0` ошибок в OCCT |
+| **RTX 2060 KO и другие `TU104-150` (выкл. другой `GPCn`, напр. `GPC3`)** | **Кандидат (правка 2 строк)** | Поменять битовую маску в `OPT_GPC_DISABLE`/`CTRL_OPT_GPC` и смещение `OPT_PES_GPCn_DIS` в `src/exp_gpc0.rs` под нужный `GPCn` |
+| **Tesla T10 / Quadro / CMP 50HX (`TU102`, выкл. `GPCn`)** | **Кандидат** | `die_id = 0x162` уже добавлен в `src/exp_gpc0.rs`; сначала проверьте `STATUS_OPT_GPC` и маски `[DEF]` через `ssdiag` |
+| **RTX 2060 / 2060S / CMP 40HX (`TU106`, выкл. `GPCn`)** | **Кандидат** | `die_id = 0x166` есть в `src/exp_gpc0.rs` на случай отключённого целого GPC; если все 3 GPC активны, хватит обычного `tpc_unlock` |
+| **RTX 2070 SUPER / RTX 2080 Ti / GTX 1650–1660 (все GPC активны)** | **Не требуется** | Когда все GPC уже включены и урезаны только отдельные TPC (`[OFF]`), штатный `nv-uefi-unlocker` (`tpc_unlock = all-off`) открывает их без Two-Pass FLR |
+| **RTX 30 (Ampere `GA10x`)** | **Не поддерживается** | Заблокировано аппаратным битом `SECURE_FUSE_RESENSE_DISABLE (0x821058) = 1`, отключающим Row-0/1 re-sense |
+| **RTX 40 (Ada `AD10x`) и RTX 50 (Blackwell `GB20x`)** | **Не поддерживается** | Другая архитектура; для Ada в апстриме `nv-uefi-unlocker` используется отдельный метод `OVR` для `RECONF` TPC |
 
 ---
 
@@ -81,7 +97,7 @@
 
 ## 3. Проверка заводских `[DEF]` TPC (почему 44 SM — физический потолок)
 
-Через тестовую USB-флешку оба заводских `[DEF]` TPC были по очереди волатильно включены и проверены, чтобы отделить искусственную отбраковку от реального брака кремния:
+Через тестовую USB-флешку оба заводских `[DEF]` TPC были по очереди временно включены и проверены, чтобы отделить искусственную отбраковку от реального брака кремния:
 
 | Тестовая конфигурация | Включённый `[DEF]` TPC | CUDA FP32 / Tensor (проверка `%smid`) | OCCT 3D Adaptive (Extreme) | Вердикт |
 | :--- | :--- | :--- | :--- | :--- |
@@ -214,7 +230,7 @@ target/x86_64-unknown-uefi/release/loader.efi
 
 - [`docs/tu104-fbp-ltc-rop-nvdec-research.ru.md`](docs/tu104-fbp-ltc-rop-nvdec-research.ru.md) ([EN](docs/tu104-fbp-ltc-rop-nvdec-research.md)) — Проверенная карта фьюзов `TU104` (`FBP`/`FBPA`/`ROP_L2`/`HALF_FBPA`), почему L2/ROP без DRAM не работают программно, гайд/схемы BGA-моддинга (`256-бит` и `224-бит HALF_FBPA`) и аудит `NVDEC1`
 - [`patches/tu104-gpc0-flr.patch`](patches/tu104-gpc0-flr.patch) — Чистый unified-патч поверх `physicsdolphin/nv-uefi-unlocker@2b2b841` (`loader/src/main.rs`, `loader/src/tx.rs`, `loader/src/exp_gpc0.rs`)
-- [`src/exp_gpc0.rs`](src/exp_gpc0.rs) — Отдельный исходник волатильного модуля Two-Pass PCIe FLR
+- [`src/exp_gpc0.rs`](src/exp_gpc0.rs) — Отдельный исходник модуля обратимого анлока Two-Pass PCIe FLR
 - [`configs/tx-exp-gpc0-flr.txt`](configs/tx-exp-gpc0-flr.txt) и [`configs/tx.ini.example`](configs/tx.ini.example) — Очищенный файл-маркер и шаблон конфига
 - [`evidence/flr_run3_loader.sanitized.log`](evidence/flr_run3_loader.sanitized.log) — Полный очищенный UEFI-лог успешного 6-GPC старта через Two-Pass FLR
 - [`evidence/baseline_stock.json`](evidence/baseline_stock.json), [`evidence/baseline_44sm_unlocked.json`](evidence/baseline_44sm_unlocked.json), [`evidence/baseline_48sm_unlocked.json`](evidence/baseline_48sm_unlocked.json) — JSON-снимки замеров CUDA / WMMA / `ssdiag`

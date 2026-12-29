@@ -30,6 +30,22 @@ Tested on a retail **Palit GeForce RTX 2060 GamingPro OC 6 GB (`TU104-150-A1`, P
 
 ---
 
+## Supported & Candidate GPUs
+
+This method targets **NVIDIA Turing** cards that have a **whole-disabled GPC** (`STATUS_OPT_GPC != 0`) and support Turing's Row-0/1 fuse-shadow re-sense:
+
+| GPU / Die | Status | Notes |
+| :--- | :--- | :--- |
+| **RTX 2060 6 GB (`TU104-150-A1`, `10DE:1E89`, `GPC0` off)** | **Verified live** | Tested on Palit GamingPro OC: **`30 → 44 SM`** (`6/6 GPC`, `2,816 CUDA`, `2× Tensor`), OCCT `0` errors |
+| **RTX 2060 KO / other `TU104-150` (`GPCn` off, e.g. `GPC3`)** | **Candidate (code tweak)** | Change bit mask on `OPT_GPC_DISABLE`/`CTRL_OPT_GPC` and `OPT_PES_GPCn_DIS` offset in `src/exp_gpc0.rs` for your card's disabled `GPCn` |
+| **Tesla T10 / Quadro / CMP 50HX (`TU102`, `GPCn` off)** | **Candidate** | `die_id = 0x162` is already handled in `src/exp_gpc0.rs`; check `STATUS_OPT_GPC` & `DEFECTIVE` masks with `ssdiag` first |
+| **RTX 2060 / 2060S / CMP 40HX (`TU106`, `GPCn` off)** | **Candidate** | `die_id = 0x166` is handled in `src/exp_gpc0.rs` if a whole GPC is disabled; if all 3 GPCs are already on, use upstream `tpc_unlock` |
+| **RTX 2070 SUPER / RTX 2080 Ti / GTX 1650–1660 (all GPCs on)** | **Not needed** | When every GPC is already active and only individual TPCs are `[OFF]`, upstream `nv-uefi-unlocker` (`tpc_unlock = all-off`) already unlocks them without Two-Pass FLR |
+| **RTX 30 (Ampere `GA10x`)** | **Not supported** | Blocked by hardware gate `SECURE_FUSE_RESENSE_DISABLE (0x821058) = 1`, which disables Row-0/1 re-sense |
+| **RTX 40 (Ada `AD10x`) & RTX 50 (Blackwell `GB20x`)** | **Not supported** | Different architecture; Ada uses upstream `nv-uefi-unlocker`'s separate `OVR` race path for `RECONF` TPCs |
+
+---
+
 ## 1. Silicon Floorplan (Before vs After)
 
 Retail RTX 2060 `TU104-150-A1` boards use a salvaged `TU104` die (up to 6 GPCs × 4 TPCs = 24 TPCs / 48 SM). On this sample, `GPC0` was whole-disabled in fuses, one healthy `[OFF]` TPC was disabled on each of `GPC1..3`, and two TPCs carried factory defect flags (`[DEF]`):
