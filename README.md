@@ -1,8 +1,16 @@
-# TU104 Whole-Disabled GPC0 Software Unlock (Two-Pass PCIe FLR)
+# World's First Pure-Software Volatile Unlock of Whole-Disabled `GPC0` on NVIDIA Turing (`TU104`)
 
-A **100% volatile, software-only** UEFI method (built as an opt-in patch on top of [`physicsdolphin/nv-uefi-unlocker`](https://github.com/physicsdolphin/nv-uefi-unlocker)) that awakens a **whole-disabled Graphics Processing Cluster (`GPC0`)** on NVIDIA Turing **TU104** silicon at boot — **no VBIOS flashing, no soldering, no OTP fuse writes**.
+> **World's first pure-software, 100% volatile awakening of a whole-disabled Graphics Processing Cluster (`GPC0`) on NVIDIA Turing silicon** — achieved via **Two-Pass PCIe FLR** in UEFI, with **no VBIOS flashing, no soldering, and no OTP fuse writes**.
 
-Verified on a retail **Palit GeForce RTX 2060 GamingPro OC 6 GB (`TU104-150-A1`, PCI ID `10DE:1E89`)**:
+Built as a clean, opt-in patch on top of [`physicsdolphin/nv-uefi-unlocker`](https://github.com/physicsdolphin/nv-uefi-unlocker). Upstream `nv-uefi-unlocker` (`v2.3.0-rc5`) previously documented whole-GPC topology latches as impossible to refresh from EFI/runtime; this method proves that **overriding fuse shadows in Pass 1 followed by a clean PCIe Function-Level Reset (FLR) preserves `EN_SW_OVERRIDE=1` and all fuse shadows while forcing stock VBIOS DevInit to re-enumerate the full 6-GPC PRI ring**, followed by Pass 2 FWSEC + Booter re-ignition.
+
+### Origin & Research Background
+
+This method is the result of **~2 months of iterative research and reverse engineering**: starting from early live GPU register, VBIOS, and GSP firmware dumps, mapping Turing's floorsweeping fuse planes (`OPT_*` / `CTRL_OPT_*` / `STATUS_OPT_*`), PRI-ring enumeration (`RING_ENUM_GPC`, `PPRIV`, `PXBAR`), VBIOS DevInit thermal tables (`THERM_206F0`, `THERM_206E4`), and hardware reset domains (`PGRAPH` reset, decoupled `SBR`, `SW_RESET`, and `PCIe FLR`) — culminating in the verified Two-Pass PCIe FLR breakthrough on live retail silicon.
+
+### Verified Live Hardware Results
+
+Tested on a retail **Palit GeForce RTX 2060 GamingPro OC 6 GB (`TU104-150-A1`, PCI ID `10DE:1E89`)**:
 - **Cores:** `30 SM / 1,920 CUDA / 120 TMU / 30 RT` → **`44 SM / 2,816 CUDA / 176 TMU / 44 RT`** (**`+46.7%` cores**, surpassing RTX 2070 SUPER's 40 SM)
 - **Active GPCs:** `5/6` (`GPC0` completely disabled at cold boot) → **`6/6` GPCs live** (`22/22` healthy TPCs enabled; both factory `[DEF]` TPCs isolated and kept disabled)
 - **Tensor FP16→FP32 (WMMA):** `29.76 TFLOPS` (stock) / `31.74 TFLOPS` (stock OC) → **`77.83 TFLOPS` (`2.62×`)**
@@ -129,30 +137,66 @@ flowchart TD
 
 ---
 
-## 5. Build & Usage Instructions
+## 5. Step-by-Step Reproduction Guide (Build & Usage)
 
 > [!NOTE]
-> This repository contains **source code, patches, documentation, and sanitized logs only** — it does **not** redistribute any proprietary NVIDIA firmware binaries. Follow upstream [`physicsdolphin/nv-uefi-unlocker`](https://github.com/physicsdolphin/nv-uefi-unlocker) to acquire the required firmware assets (`v67-tu10x-four-plm.bin`, `fwimage_tu10x.bin`, `booter_load_tu10x.bin`, etc.) for your GPU.
+> This repository contains **source code, patches, documentation, and sanitized logs only** — it does **not** redistribute any proprietary NVIDIA firmware binaries. All required Turing firmware files are generated/staged by upstream [`physicsdolphin/nv-uefi-unlocker`](https://github.com/physicsdolphin/nv-uefi-unlocker) (`make-usbroot` with its default Turing `all-gates` `v67-tu10x-four-plm.bin` payload — **no custom `doors328` payload is needed** for the default Two-Pass PCIe FLR path).
 
-### 1. Apply the Patch & Build `BOOTX64.EFI`
+### Prerequisites
+- **Hardware:** NVIDIA Turing GPU (`TU104`, `TU102`, or `TU106`) with a **whole-disabled `GPC0`** (`STATUS_OPT_GPC bit 0 == 1`, checkable beforehand with upstream `ssdiag`).
+  - *Automatic per-card safety:* `exp_gpc0.rs` dynamically detects the die (`0x162` TU102 / `0x164` TU104 / `0x166` TU106) and reads your card's own `TPC_EDIT_DEFECTIVE` & `TPC_EDIT_DISABLE_CP` registers so factory-defective `[DEF]` TPCs stay protected automatically.
+  - *Fail-closed check:* if `GPC0` is not disabled on your card (e.g., another `GPCn` is disabled instead), the loader safely refuses without modifying any registers. *(Adapting to a different disabled `GPCn` only requires changing the bit mask on `OPT_GPC_DISABLE`/`CTRL_OPT_GPC` and the `OPT_PES_GPCn_DIS` offset in `src/exp_gpc0.rs`.)*
+- **Build toolchain:** Git + [Rust](https://rustup.rs/) with the UEFI target:
+  ```bash
+  rustup target add x86_64-unknown-uefi
+  ```
+- **FAT32 USB flash drive** (always test on a USB stick first before touching your system ESP).
+
+### Step 1 — Clone Upstream, Apply Patch & Build `BOOTX64.EFI`
 ```bash
 git clone https://github.com/physicsdolphin/nv-uefi-unlocker.git
 cd nv-uefi-unlocker
 git checkout 2b2b841
 
-# Apply the Two-Pass PCIe FLR GPC0 patch
+# Apply the Two-Pass PCIe FLR GPC0 patch (verified with git apply --check)
 git apply /path/to/tu104-gpc0-software-unlock/patches/tu104-gpc0-flr.patch
 
-# Build the UEFI loader (requires Rust nightly + x86_64-unknown-uefi target)
-cargo build --release --manifest-path loader/Cargo.toml --target x86_64-unknown-uefi --features tx
+# Build the UEFI loader using the upstream workspace alias (.cargo/config.toml)
+cargo efi-tx
+# Equivalent full command:
+# cargo build --release -p loader --target x86_64-unknown-uefi --features tx
+```
+The compiled UEFI binary is output to:
+```text
+target/x86_64-unknown-uefi/release/loader.efi
 ```
 
-### 2. Prepare a Test USB Drive (Always Test on USB First!)
-1. Build a standard Turing USB boot root using upstream `nv-uefi-unlocker` (`make-usbroot` + the `doors328` / `v67-tu10x-four-plm.bin` Turing four-PLM pivot).
-2. Replace `\EFI\BOOT\BOOTX64.EFI` on the USB stick with your newly built `BOOTX64.EFI`.
-3. Copy [`configs/tx-exp-gpc0-flr.txt`](configs/tx-exp-gpc0-flr.txt) to the **root** of the USB stick (`\tx-exp-gpc0-flr.txt`) — the experiment is **100% opt-in** and stays completely inert unless this marker file is present.
+### Step 2 — Stage the Test USB Stick
+1. Follow upstream `nv-uefi-unlocker` (`make-usbroot.ps1` / `make-usbroot.sh` with default `--tu10x-payload all-gates`) to create a standard Turing FAT32 USB stick containing `v67-tu10x-four-plm.bin` and the required FWSEC/Booter images.
+2. Copy your newly compiled `target/x86_64-unknown-uefi/release/loader.efi` over `\EFI\BOOT\BOOTX64.EFI` on the USB stick.
+3. Copy [`configs/tx-exp-gpc0-flr.txt`](configs/tx-exp-gpc0-flr.txt) to the **root** of the USB stick (`\tx-exp-gpc0-flr.txt`) — the GPC0 experiment is **100% opt-in** and stays completely inert unless this marker file is present.
 4. Configure `\tx.ini` based on [`configs/tx.ini.example`](configs/tx.ini.example) (`tpc_unlock = all-off`, `output = verbose`, `i_know_what_i_am_doing = 3`).
-5. Boot from the USB stick, verify `EXP-GPC0: *** JACKPOT POST-FLR!! 6 GPCs LIVE` in the loader log, and stress-test in Windows (`OCCT 3D Adaptive` Extreme + CUDA/Tensor verification).
+
+Expected USB root layout:
+```text
+<USB_FAT32_ROOT>/
+├── EFI/BOOT/BOOTX64.EFI          # Your built loader.efi from Step 1
+├── tx.ini                        # From configs/tx.ini.example
+├── tx-exp-gpc0-flr.txt           # Opt-in marker from configs/tx-exp-gpc0-flr.txt
+├── v67-tu10x-four-plm.bin        # Upstream default Turing all-gates payload
+├── booter_load_tu10x.bin         # Staged by upstream make-usbroot
+├── fwimage_tu10x.bin             # Staged by upstream make-usbroot
+├── fwsignature_tu10x.bin         # Staged by upstream make-usbroot
+├── gsp_boot_tu10x.bin            # Staged by upstream make-usbroot
+├── gsp_boot_desc_tu10x.bin       # Staged by upstream make-usbroot
+└── sec2_bl_tu10x.bin             # Staged by upstream make-usbroot
+```
+
+### Step 3 — Boot & Verify
+1. Boot from the USB stick in UEFI mode (disable Fast Boot / Secure Boot if required by your motherboard).
+2. Confirm `EXP-GPC0: *** JACKPOT POST-FLR!! 6 GPCs LIVE` in `\loader.log`.
+3. In Windows/Linux, verify with upstream `ssdiag` (`verdict = UNLOCKED`, all healthy TPCs `[ON]` on `GPC0..5`), confirm CUDA SM count via `nvidia-smi` / CUDA device query, and stress-test 3D stability with **OCCT 3D Adaptive (Extreme)**.
+4. To revert to 100% factory stock at any time: perform a **full cold shutdown (~5 seconds power-off)** and boot normally without the USB stick.
 
 ---
 

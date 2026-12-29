@@ -24,7 +24,7 @@
 [    238ms] INFO : loader::banner: PHASE: CONFIRM
 [    242ms] INFO : loader::pci: DIAG-CONSOLE-OUT: handle Handle(0x99b05018) has no device path
 [    248ms] INFO : loader::pci: DIAG-CONSOLE-IN: handle Handle(0x99b05018) has no device path
-[    255ms] INFO : loader::pci: DIAG-BOOTVOL: device Handle(0x97f26718) uart=false anchor=0000:00:14.0 = 8086:a3af dp=02010c00d041030a0000000001010600001403050600150004012a000100000000080000000000000078a90300000000<REDACTED>...
+[    255ms] INFO : loader::pci: DIAG-BOOTVOL: device Handle(0x97f26718) uart=false anchor=0000:00:14.0 = 8086:a3af dp=<REDACTED><REDACTED>...
 [    266ms] INFO : loader::chainload: EARLY: reconnect pass over 19 PciIo handles (NVIDIA display skipped)
 [    272ms] INFO : loader::chainload: EARLY: reconnect skipped on NVIDIA display Handle(0x98045a98)
 [    384ms] INFO : loader::chainload: EARLY: reconnect pass done
