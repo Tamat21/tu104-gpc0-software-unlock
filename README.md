@@ -55,6 +55,36 @@ The **Two-Pass PCIe FLR** mechanism applies across **NVIDIA Turing GPUs** that h
 
 ---
 
+## Quick Glossary: What Are GPC, TPC, SM, CUDA, TMU & ROP?
+
+Newcomers often mix up compute blocks and memory partitions when reading `ssdiag` matrices or GPU-Z. Here is how an NVIDIA GPU die is organized:
+
+```text
+GPU Die (Silicon)
+├── Compute side (recovered by software unlock)
+│   └── GPC (Graphics Processing Cluster — large compute block holding 4–8 TPCs)
+│       └── TPC (Texture Processing Cluster — smallest switchable cell in ssdiag, 1 TPC = 2 SMs)
+│           └── SM (Streaming Multiprocessor — compute engine holding actual cores)
+│               ├── CUDA Cores ("Shaders" in GPU-Z): 64/SM on Turing, 128/SM on Ampere/Ada/Blackwell
+│               ├── TMUs (Texture Mapping Units): 4/SM (scales directly with unlocked SMs)
+│               ├── RT Cores (Ray Tracing): 1/SM (scales directly with unlocked SMs)
+│               └── Tensor Cores (AI / DLSS): 8/SM on Turing, 4/SM on Ampere/Ada (+ 2× FP16→FP32 rate)
+└── Memory side (physically wired to GDDR6 chips on the PCB — NOT changed by GPC/TPC unlock)
+    └── FBP (Frame Buffer Partition — GDDR6 memory controller + L2 cache + ROPs)
+```
+
+| Term / Tag | Plain-English Meaning |
+| :--- | :--- |
+| **`GPC`** | Major compute cluster (e.g. `TU104` has `6 GPCs`). Waking a **whole-disabled GPC** on Turing requires Two-Pass PCIe FLR (`gpc_unlock` + `tpc_unlock` in `v2.3.0-rc7+` with `FLReset+`). |
+| **`TPC`** | Each cell in the `ssdiag` matrix. **1 TPC = 2 SMs** = **128 CUDA** on Turing (`256 CUDA` on Ampere/Ada/Blackwell). |
+| **`SM`** | Core compute unit inside a TPC. CUDA cores, TMUs, RT cores, and Tensor cores are wired inside the SM — you cannot enable CUDA cores separately from their SM/TPC. |
+| **`FBP` / `ROP` / `L2` / `VRAM`** | Memory & pixel-output subsystem wired directly to physical GDDR6 chips. Software GPC/TPC unlock boosts `SM / CUDA / TMU / RT / Tensor`, while VRAM size, bus width, L2, and ROPs remain stock. |
+| **`[ON]` / `[OFF]` / `[DEF]` / `[REC]`** | **`[ON]`** = active at stock; **`[OFF]`** = healthy harvest cut (safe Turing unlock target); **`[DEF]`** = factory silicon defect (keep disabled — protected by `all-off`); **`[REC]`** = Ada `RECONF` cut (`--ovr-race` target). |
+
+> **Tip:** Want to inspect your own `ssdiag.txt` or `loader.log` visually, generate a safe `tx.ini`, and strip personal disk/GUID data in 1 click? Try **[`ssdiag workbench`](https://tamat21.github.io/nv-ssdiag-analyzer/)** ([source](https://github.com/Tamat21/nv-ssdiag-analyzer), 100% local in-browser, EN/RU).
+
+---
+
 ## 1. Silicon Floorplan (Before vs After)
 
 Retail RTX 2060 `TU104-150-A1` boards use a salvaged `TU104` die (up to 6 GPCs × 4 TPCs = 24 TPCs / 48 SM). On this sample, `GPC0` was whole-disabled in fuses, one healthy `[OFF]` TPC was disabled on each of `GPC1..3`, and two TPCs carried factory defect flags (`[DEF]`):
