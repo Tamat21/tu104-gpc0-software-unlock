@@ -101,6 +101,24 @@ Retail RTX 2060 `TU104-150-A1` boards use a salvaged `TU104` die (up to 6 GPCs �
 | :---: | :---: |
 | ![44 SM OC PL115](assets/5_44sm_oc_pl115_18889.png) | ![OCCT 44 SM Pass](assets/6_occt_44sm_pl115_pass.png) |
 
+### GPU-Z & Actual Active Hardware Specs (Why GPU-Z Shows `2304` While `2816` CUDA Run)
+
+<p align="center">
+  <img src="assets/7_gpuz_readout_quirk.png" width="360" alt="GPU-Z 2.72.0 readout on TU104 RTX 2060 unlocked to 44 SM" />
+</p>
+
+| Hardware Unit | Stock RTX 2060 (`TU104-150`) | GPU-Z `2.72.0` Display | **Actual Active (`nvapi64` / `nvcuda` / `ssdiag` / DX12)** | Gain vs Stock |
+| :--- | :---: | :---: | :---: | :---: |
+| **Active GPCs** | `5 / 6` (`GPC0` off) | `5` (`GPC1..5` only) | **`6 / 6`** (`RING_ENUM_GPC = 6`, `GR_TOPO = 0x06030006`) | **`+1 GPC`** |
+| **TPCs / SMs** | `15 TPC` / `30 SM` | `18 TPC` / `36 SM` | **`22 TPC` / `44 SM`** (all 44 `%smid` `0..43` verified) | **`+14 SM` (`+46.7%`)** |
+| **CUDA Cores (Shaders)** | `1,920` | `2,304 Unified` | **`2,816 CUDA`** *(above RTX 2070 SUPER's `2,560`)* | **`+896 CUDA` (`+46.7%`)** |
+| **TMUs** | `120` | `144` | **`176 TMUs`** | **`+56 TMUs`** |
+| **RT Cores** | `30` | *(not listed)* | **`44 RT Cores`** | **`+14 RT`** |
+| **Tensor Cores** | `240` (`0.5×` rate) | *(not listed)* | **`352 Tensor`** (**full `2×` rate**, `77.83 TFLOPS`) | **`+112` + `2.62×` speed** |
+| **ROPs / L2 / VRAM** | `48` / `3 MB` / `6 GB 192-bit` | `48` / `6144 MB 192-bit` | `48 ROPs` / `3 MB L2` / `6 GB 192-bit` (`ReBAR 8 GB`) | Unchanged (3 FBPs) |
+
+> **Why GPU-Z shows `2304 Unified / 144 TMUs`:** GPU-Z `2.72.0` reads the unlocked TPCs inside `GPC1..5` (`18 TPC × 128 = 2,304`) but skips `GPC0` (`+4 TPC / +8 SM / +512 CUDA / +32 TMUs`) on `10DE:1E89`. Meanwhile `nvapi64.dll`, `nvcuda.dll` (verified on all 44 distinct `%smid`), `ssdiag`, DirectX, and 3D games/benchmarks detect and actively utilize all **2,816 CUDA cores**.
+
 ---
 
 ## 3. Factory `[DEF]` TPC Isolation Proof (Why 44 SM Is the Physical Maximum)
@@ -242,7 +260,7 @@ Expected USB root layout:
 - [`configs/tx-exp-gpc0-flr.txt`](configs/tx-exp-gpc0-flr.txt) & [`configs/tx.ini.example`](configs/tx.ini.example) — Sanitized opt-in marker and example configuration
 - [`evidence/flr_run3_loader.sanitized.log`](evidence/flr_run3_loader.sanitized.log) — Complete sanitized UEFI boot log of the 6-GPC Two-Pass FLR run
 - [`evidence/baseline_stock.json`](evidence/baseline_stock.json), [`evidence/baseline_44sm_unlocked.json`](evidence/baseline_44sm_unlocked.json), [`evidence/baseline_48sm_unlocked.json`](evidence/baseline_48sm_unlocked.json) — CUDA/WMMA/`ssdiag` telemetry snapshots
-- [`assets/`](assets/) — Cropped Superposition & OCCT verification screenshots
+- [`assets/`](assets/) — Cropped Superposition, OCCT, and GPU-Z verification screenshots
 
 ---
 

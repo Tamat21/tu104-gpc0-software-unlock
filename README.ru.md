@@ -101,6 +101,24 @@
 | :---: | :---: |
 | ![44 SM OC PL115](assets/5_44sm_oc_pl115_18889.png) | ![OCCT 44 SM Pass](assets/6_occt_44sm_pl115_pass.png) |
 
+### GPU-Z и реальное количество ядер (почему GPU-Z показывает `2304`, а работают все `2816` CUDA)
+
+<p align="center">
+  <img src="assets/7_gpuz_readout_quirk.png" width="360" alt="Скриншот GPU-Z 2.72.0 на разлоченной RTX 2060 TU104 (44 SM)" />
+</p>
+
+| Блок GPU | Сток RTX 2060 (`TU104-150`) | Показывает GPU-Z `2.72.0` | **Реально активно (`nvapi64` / `nvcuda` / `ssdiag` / DX12)** | Прирост к стоку |
+| :--- | :---: | :---: | :---: | :---: |
+| **Активные GPC** | `5 / 6` (`GPC0` выкл.) | `5` (только `GPC1..5`) | **`6 / 6`** (`RING_ENUM_GPC = 6`, `GR_TOPO = 0x06030006`) | **`+1 GPC`** |
+| **TPC / SM** | `15 TPC` / `30 SM` | `18 TPC` / `36 SM` | **`22 TPC` / `44 SM`** (все 44 `%smid` `0..43` проверены) | **`+14 SM` (`+46.7%`)** |
+| **CUDA-ядра (Shaders)** | `1 920` | `2 304 Unified` | **`2 816 CUDA`** *(выше RTX 2070 SUPER с `2 560`)* | **`+896 CUDA` (`+46.7%`)** |
+| **TMU (текстурные)** | `120` | `144` | **`176 TMU`** | **`+56 TMU`** |
+| **RT-ядра** | `30` | *(не выводит)* | **`44 RT`** | **`+14 RT`** |
+| **Tensor-ядра** | `240` (`0.5×` скорость) | *(не выводит)* | **`352 Tensor`** (**полная `2×` скорость**, `77.83 TFLOPS`) | **`+112` + `2.62×` буст** |
+| **ROP / L2 / Память** | `48` / `3 МБ` / `6 ГБ 192-бит` | `48` / `6144 МБ 192-бит` | `48 ROP` / `3 МБ L2` / `6 ГБ 192-бит` (`ReBAR 8 ГБ`) | Без изменений (3 FBP) |
+
+> **Почему GPU-Z показывает `2304 Unified / 144 TMUs`:** GPU-Z `2.72.0` видит разлоченные TPC внутри `GPC1..5` (`18 TPC × 128 = 2 304`), но для `10DE:1E89` не учитывает пробуждённый `GPC0` (`+4 TPC / +8 SM / +512 CUDA / +32 TMU`). При этом драйвер `nvapi64.dll`, `nvcuda.dll` (подтверждено по всем 44 уникальным `%smid`), `ssdiag`, DirectX и все 3D-игры/бенчмарки видят и реально нагружают все **2 816 CUDA-ядер**.
+
 ---
 
 ## 3. Проверка заводских `[DEF]` TPC (почему 44 SM — физический потолок)
@@ -242,7 +260,7 @@ target/x86_64-unknown-uefi/release/loader.efi
 - [`configs/tx-exp-gpc0-flr.txt`](configs/tx-exp-gpc0-flr.txt) и [`configs/tx.ini.example`](configs/tx.ini.example) — Очищенный файл-маркер и шаблон конфига
 - [`evidence/flr_run3_loader.sanitized.log`](evidence/flr_run3_loader.sanitized.log) — Полный очищенный UEFI-лог успешного 6-GPC старта через Two-Pass FLR
 - [`evidence/baseline_stock.json`](evidence/baseline_stock.json), [`evidence/baseline_44sm_unlocked.json`](evidence/baseline_44sm_unlocked.json), [`evidence/baseline_48sm_unlocked.json`](evidence/baseline_48sm_unlocked.json) — JSON-снимки замеров CUDA / WMMA / `ssdiag`
-- [`assets/`](assets/) — Обрезанные скриншоты Superposition и OCCT
+- [`assets/`](assets/) — Обрезанные скриншоты Superposition, OCCT и GPU-Z
 
 ---
 
