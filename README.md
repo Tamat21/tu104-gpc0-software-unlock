@@ -2,6 +2,12 @@
 
 # World's First Pure-Software Volatile Unlock of Whole-Disabled `GPC0` on NVIDIA Turing (`TU104`)
 
+[![Upstream Merged](https://img.shields.io/badge/Upstream-Merged%20in%20v2.3.0--rc7-2ea043?style=flat&logo=github)](https://github.com/physicsdolphin/nv-uefi-unlocker/releases/tag/v2.3.0-rc7)
+[![Field Validated](https://img.shields.io/badge/Field%20Validated-PR%20%23447%20(30%20%E2%86%92%2044%20SM)-1f6feb?style=flat)](https://github.com/physicsdolphin/nv-uefi-unlocker/pull/447)
+[![100% Volatile](https://img.shields.io/badge/Safety-100%25%20Volatile%20%7C%20No%20OTP%2FVBIOS%20Writes-0969da?style=flat)](#verified-live-hardware-results)
+[![ssdiag workbench](https://img.shields.io/badge/Companion%20Tool-ssdiag%20workbench-8957e5?style=flat)](https://tamat21.github.io/nv-ssdiag-analyzer/)
+[![License: GPL-2.0](https://img.shields.io/badge/License-GPL--2.0-lightgrey?style=flat)](LICENSE)
+
 > **World's first pure-software, 100% volatile awakening of a whole-disabled Graphics Processing Cluster (`GPC0`) on NVIDIA Turing silicon** — achieved via **Two-Pass PCIe FLR** in UEFI, with **no VBIOS flashing, no soldering, and no OTP fuse writes**.
 >
 > **Adopted & Field-Validated Upstream ([#415](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/415), [`v2.3.0-rc7`](https://github.com/physicsdolphin/nv-uefi-unlocker/releases/tag/v2.3.0-rc7)):** Confirmed by `@physicsdolphin` as *"the first whole-GPC Turing revival"* (and independently reproduced on a `TU106` negative control), integrated into mainline [`physicsdolphin/nv-uefi-unlocker`](https://github.com/physicsdolphin/nv-uefi-unlocker) **`v2.3.0-rc7`** as generic **`gpc_unlock = all-off` / `GPCx` + `tpc_unlock = all-off`** across **`FLReset+` Turing GPUs** (**RTX 20 `TU102/TU104/TU106`** and **GTX 16 / T-series / CMP `TU116/TU117`**), and **field-validated end-to-end on live `TU104-150` hardware** (`30 → 44 SM`, `6/6 GPC`, `2× Tensor`, `Quadro`, `ReBAR 8 GiB`, `CANARY intact`, `0` errors).
@@ -37,7 +43,7 @@ Tested on a retail **Palit GeForce RTX 2060 GamingPro OC 6 GB (`TU104-150-A1`, P
 The **Two-Pass PCIe FLR** mechanism applies across **NVIDIA Turing GPUs** that have a **whole-disabled GPC** (`STATUS_OPT_GPC != 0`), Row-0/1 fuse-shadow re-sense, **and hardware PCIe Function-Level Reset capability (`PCIe DEVCAP` bit 28 = `1` / `FLReset+`)**.
 
 - **This repository (`patches/tu104-gpc0-flr.patch`):** Original hardware-verified PoC targeting `TU104` / `TU102` / `TU106` (`FLReset+`) with `GPC0` disabled.
-- **Upstream mainline ([`nv-uefi-unlocker` #415](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/415), planned for `v2.3.0-rc7`):** Generalized **`gpc_unlock = GPCx`** / **`gpc_unlock = all-off`** supporting **any** disabled `GPCx`, automatic 2/3-PES mask width, ReBAR/Quadro re-apply, and **GTX 16 (`TU116`/`TU117`)** (single clean FLR without needing FEAT Pass 2).
+- **Upstream mainline ([`nv-uefi-unlocker` #415](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/415), shipped in [`v2.3.0-rc7`](https://github.com/physicsdolphin/nv-uefi-unlocker/releases/tag/v2.3.0-rc7)):** Generalized **`gpc_unlock = GPCx`** / **`gpc_unlock = all-off`** supporting **any** disabled `GPCx`, automatic 2/3-PES mask width, ReBAR/Quadro re-apply, and **GTX 16 (`TU116`/`TU117`)** (single clean FLR without needing FEAT Pass 2).
 
 | GPU / Family | Die | Status | Notes |
 | :--- | :---: | :--- | :--- |

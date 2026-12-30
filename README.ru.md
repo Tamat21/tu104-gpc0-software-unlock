@@ -2,6 +2,12 @@
 
 # Первый в мире чисто программный обратимый анлок целиком отключённого `GPC0` на NVIDIA Turing (`TU104`)
 
+[![Принято в апстрим](https://img.shields.io/badge/%D0%90%D0%BF%D1%81%D1%82%D1%80%D0%B8%D0%BC-%D0%92%20v2.3.0--rc7-2ea043?style=flat&logo=github)](https://github.com/physicsdolphin/nv-uefi-unlocker/releases/tag/v2.3.0-rc7)
+[![Проверено на железе](https://img.shields.io/badge/%D0%9F%D1%80%D0%BE%D0%B2%D0%B5%D1%80%D0%B5%D0%BD%D0%BE-PR%20%23447%20(30%20%E2%86%92%2044%20SM)-1f6feb?style=flat)](https://github.com/physicsdolphin/nv-uefi-unlocker/pull/447)
+[![100% обратимо](https://img.shields.io/badge/%D0%91%D0%B5%D0%B7%D0%BE%D0%BF%D0%B0%D1%81%D0%BD%D0%BE%D1%81%D1%82%D1%8C-100%25%20%D0%BE%D0%B1%D1%80%D0%B0%D1%82%D0%B8%D0%BC%D0%BE%20%7C%20%D0%B1%D0%B5%D0%B7%20OTP%2FVBIOS-0969da?style=flat)](#подтверждённые-результаты-на-реальном-железе)
+[![ssdiag workbench](https://img.shields.io/badge/%D0%92%D0%B5%D0%B1--%D0%B0%D0%BD%D0%B0%D0%BB%D0%B8%D0%B7%D0%B0%D1%82%D0%BE%D1%80-ssdiag%20workbench-8957e5?style=flat)](https://tamat21.github.io/nv-ssdiag-analyzer/)
+[![Лицензия: GPL-2.0](https://img.shields.io/badge/%D0%9B%D0%B8%D1%86%D0%B5%D0%BD%D0%B7%D0%B8%D1%8F-GPL--2.0-lightgrey?style=flat)](LICENSE)
+
 > **Первый в мире чисто программный, на 100% обратимый (временный, до выключения питания) запуск целиком отключённого графического кластера (`GPC0`) на кремнии NVIDIA Turing** — реализован методом **Two-Pass PCIe FLR** в UEFI, **без прошивки VBIOS, без пайки и без прожига OTP-фьюзов**.
 >
 > **Принято в апстрим и проверено на железе ([#415](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/415), [`v2.3.0-rc7`](https://github.com/physicsdolphin/nv-uefi-unlocker/releases/tag/v2.3.0-rc7)):** подтверждено автором `@physicsdolphin` как *«первое воскрешение целого GPC на Turing»* (и независимо воспроизведено на контрольной `TU106`), интегрировано в основную ветку [`physicsdolphin/nv-uefi-unlocker`](https://github.com/physicsdolphin/nv-uefi-unlocker) **`v2.3.0-rc7`** в виде универсальных опций **`gpc_unlock = all-off` / `GPCx` + `tpc_unlock = all-off`** для всех **`FLReset+` видеокарт Turing** (**RTX 20 `TU102/TU104/TU106`** и **GTX 16 / T-серия / CMP `TU116/TU117`**), и **полностью подтверждено вживую на официальном билде `rc7`** (`30 → 44 SM`, `6/6 GPC`, `2× Tensor`, `Quadro`, `ReBAR 8 ГБ`, `CANARY intact`, `0` ошибок).
@@ -37,7 +43,7 @@
 Механизм **Two-Pass PCIe FLR** работает на видеокартах **NVIDIA Turing**, где у карты **целиком отключён графический кластер (`GPC`)** (`STATUS_OPT_GPC != 0`), открыт Row-0/1 re-sense теневых фьюзов **и аппаратно поддерживается PCIe Function-Level Reset (`PCIe DEVCAP` бит 28 = `1` / `FLReset+`)**.
 
 - **Этот репозиторий (`patches/tu104-gpc0-flr.patch`):** оригинальный подтверждённый на железе PoC под `TU104` / `TU102` / `TU106` (`FLReset+`) с отключённым `GPC0`.
-- **Основная ветка апстрима ([`nv-uefi-unlocker` #415](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/415), планируется в `v2.3.0-rc7`):** универсальные опции **`gpc_unlock = GPCx`** / **`gpc_unlock = all-off`** под **любой** отключённый `GPCx`, с автоподбором 2/3-битной маски PES, возвратом ReBAR/Quadro и поддержкой **GTX 16 (`TU116`/`TU117`)** (один чистый FLR без Прохода 2).
+- **Основная ветка апстрима ([`nv-uefi-unlocker` #415](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/415), вышло в [`v2.3.0-rc7`](https://github.com/physicsdolphin/nv-uefi-unlocker/releases/tag/v2.3.0-rc7)):** универсальные опции **`gpc_unlock = GPCx`** / **`gpc_unlock = all-off`** под **любой** отключённый `GPCx`, с автоподбором 2/3-битной маски PES, возвратом ReBAR/Quadro и поддержкой **GTX 16 (`TU116`/`TU117`)** (один чистый FLR без Прохода 2).
 
 | Видеокарта / Серия | Кристалл | Статус | Примечание |
 | :--- | :---: | :--- | :--- |
