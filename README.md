@@ -3,6 +3,8 @@
 # World's First Pure-Software Volatile Unlock of Whole-Disabled `GPC0` on NVIDIA Turing (`TU104`)
 
 > **World's first pure-software, 100% volatile awakening of a whole-disabled Graphics Processing Cluster (`GPC0`) on NVIDIA Turing silicon** — achieved via **Two-Pass PCIe FLR** in UEFI, with **no VBIOS flashing, no soldering, and no OTP fuse writes**.
+>
+> **Adopted Upstream ([#415](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/415)):** Confirmed by `@physicsdolphin` as *"the first whole-GPC Turing revival"* and integrated into mainline [`physicsdolphin/nv-uefi-unlocker`](https://github.com/physicsdolphin/nv-uefi-unlocker) as generic **`gpc_unlock = GPCx`** across the entire Turing lineup (**RTX 20 `TU102/TU104/TU106`** and **GTX 16 / T-series / CMP `TU116/TU117`**).
 
 Built as a clean, opt-in patch on top of [`physicsdolphin/nv-uefi-unlocker`](https://github.com/physicsdolphin/nv-uefi-unlocker). Upstream `nv-uefi-unlocker` (`v2.3.0-rc5`) previously documented whole-GPC topology latches as impossible to refresh from EFI/runtime; this method proves that **overriding fuse shadows in Pass 1 followed by a clean PCIe Function-Level Reset (FLR) preserves `EN_SW_OVERRIDE=1` and all fuse shadows while forcing stock VBIOS DevInit to re-enumerate the full 6-GPC PRI ring**, followed by Pass 2 FWSEC + Booter re-ignition.
 
@@ -32,17 +34,23 @@ Tested on a retail **Palit GeForce RTX 2060 GamingPro OC 6 GB (`TU104-150-A1`, P
 
 ## Supported & Candidate GPUs
 
-This method targets **NVIDIA Turing** cards that have a **whole-disabled GPC** (`STATUS_OPT_GPC != 0`) and support Turing's Row-0/1 fuse-shadow re-sense:
+The **Two-Pass PCIe FLR** mechanism applies across the **entire NVIDIA Turing architecture** wherever a GPU has a **whole-disabled GPC** (`STATUS_OPT_GPC != 0`) and Turing's Row-0/1 fuse-shadow re-sense is available.
 
-| GPU / Die | Status | Notes |
-| :--- | :--- | :--- |
-| **RTX 2060 6 GB (`TU104-150-A1`, `10DE:1E89`, `GPC0` off)** | **Verified live** | Tested on Palit GamingPro OC: **`30 → 44 SM`** (`6/6 GPC`, `2,816 CUDA`, `2× Tensor`), OCCT `0` errors |
-| **RTX 2060 KO / other `TU104-150` (`GPCn` off, e.g. `GPC3`)** | **Candidate (code tweak)** | Change bit mask on `OPT_GPC_DISABLE`/`CTRL_OPT_GPC` and `OPT_PES_GPCn_DIS` offset in `src/exp_gpc0.rs` for your card's disabled `GPCn` |
-| **Tesla T10 / Quadro / CMP 50HX (`TU102`, `GPCn` off)** | **Candidate** | `die_id = 0x162` is already handled in `src/exp_gpc0.rs`; check `STATUS_OPT_GPC` & `DEFECTIVE` masks with `ssdiag` first |
-| **RTX 2060 / 2060S / CMP 40HX (`TU106`, `GPCn` off)** | **Candidate** | `die_id = 0x166` is handled in `src/exp_gpc0.rs` if a whole GPC is disabled; if all 3 GPCs are already on, use upstream `tpc_unlock` |
-| **RTX 2070 SUPER / RTX 2080 Ti / GTX 1650–1660 (all GPCs on)** | **Not needed** | When every GPC is already active and only individual TPCs are `[OFF]`, upstream `nv-uefi-unlocker` (`tpc_unlock = all-off`) already unlocks them without Two-Pass FLR |
-| **RTX 30 (Ampere `GA10x`)** | **Not supported** | Blocked by hardware gate `SECURE_FUSE_RESENSE_DISABLE (0x821058) = 1`, which disables Row-0/1 re-sense |
-| **RTX 40 (Ada `AD10x`) & RTX 50 (Blackwell `GB20x`)** | **Not supported** | Different architecture; Ada uses upstream `nv-uefi-unlocker`'s separate `OVR` race path for `RECONF` TPCs |
+- **This repository (`patches/tu104-gpc0-flr.patch`):** Original hardware-verified PoC targeting `TU104` / `TU102` / `TU106` with `GPC0` disabled.
+- **Upstream mainline ([`nv-uefi-unlocker` #415](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/415)):** Generalized **`gpc_unlock = GPCx`** supporting **any** disabled `GPCx`, automatic 2/3-PES mask width, ReBAR/Quadro re-apply, and **GTX 16 (`TU116`/`TU117`)** (single clean FLR without needing FEAT Pass 2).
+
+| GPU / Family | Die | Status | Notes |
+| :--- | :---: | :--- | :--- |
+| **RTX 2060 6 GB (`10DE:1E89`, `GPC0` off)** | `TU104-150` | **Verified live** | Tested on Palit GamingPro OC: **`30 → 44 SM`** (`6/6 GPC`, `2,816 CUDA`, `2× Tensor`), OCCT `0` errors |
+| **RTX 2060 KO / other salvaged RTX 2060 (`GPCn` off, e.g. `GPC3`)** | `TU104-150` | **Supported (upstream `gpc_unlock`)** | In this PoC patch, change bit mask + `OPT_PES_GPCn_DIS` in `src/exp_gpc0.rs`; upstream handles any `GPCx` automatically |
+| **RTX 2060 / 2060 SUPER / CMP 40HX (if whole `GPCn` off)** | `TU106` | **Supported (upstream `gpc_unlock`)** | `die_id = 0x166`; note 6-TPC/GPC dies need 3-bit PES mask `0x7` (auto-derived in upstream mainline) |
+| **Tesla T10 / Quadro RTX / CMP 50HX (whole `GPCn` off)** | `TU102` | **Supported (upstream `gpc_unlock`)** | `die_id = 0x162`; prime whole-GPC candidates (check `STATUS_OPT_GPC` & `[DEF]` with `ssdiag` first; uses 3-bit PES mask `0x7`) |
+| **GTX 1650 (salvaged `TU116`), CMP 30HX (if whole `GPCn` off)** | `TU116` | **Supported (upstream `gpc_unlock`)** | Handled via upstream's clean post-Gen3 FLR path (no FEAT Pass 2 needed since GTX 16 has no Tensor SS clamp) |
+| **GTX 1630 (`8/16 SM`), GTX 1650, NVIDIA T400 (`6/16 SM`) / T600** | `TU117` | **Supported (upstream `gpc_unlock`)** | High probability of whole-disabled GPC on cut-down `TU117` SKUs; uses upstream clean FLR path (no Pass 2 needed) |
+| **RTX 2070 / 2070 SUPER / 2080 / 2080 Ti / GTX 1650S / 1660 / 1660S (all GPCs active)** | `TU10x` / `TU11x` | **Use standard `tpc_unlock`** | When every GPC is already active (`STATUS_OPT_GPC = 0`) and only individual TPCs are `[OFF]`, standard `nv-uefi-unlocker` (`tpc_unlock = all-off`) unlocks them directly |
+| **RTX 30 (Ampere)** | `GA10x` | **Not supported** | Blocked by hardware gate `SECURE_FUSE_RESENSE_DISABLE (0x821058) = 1`, which disables Row-0/1 re-sense |
+| **RTX 40 (Ada) & RTX 50 (Blackwell)** | `AD10x` / `GB20x` | **Not supported** | Different fuse/floorsweep architecture; Ada uses upstream `nv-uefi-unlocker`'s separate `OVR` race path for `RECONF` TPCs |
+| **GTX 10 (Pascal) & older** | `GP10x` | **Not supported** | No Turing/Ampere/Ada Booter/FWSEC PLM path (hardware BROM per-Falcon auth + 256 B DMA cap) |
 
 ---
 
