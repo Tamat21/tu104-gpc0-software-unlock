@@ -4,7 +4,7 @@
 
 > **World's first pure-software, 100% volatile awakening of a whole-disabled Graphics Processing Cluster (`GPC0`) on NVIDIA Turing silicon** — achieved via **Two-Pass PCIe FLR** in UEFI, with **no VBIOS flashing, no soldering, and no OTP fuse writes**.
 >
-> **Adopted Upstream ([#415](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/415)):** Confirmed by `@physicsdolphin` as *"the first whole-GPC Turing revival"* and integrated into mainline [`physicsdolphin/nv-uefi-unlocker`](https://github.com/physicsdolphin/nv-uefi-unlocker) as generic **`gpc_unlock = GPCx`** across the entire Turing lineup (**RTX 20 `TU102/TU104/TU106`** and **GTX 16 / T-series / CMP `TU116/TU117`**).
+> **Adopted Upstream ([#415](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/415)):** Confirmed by `@physicsdolphin` as *"the first whole-GPC Turing revival"* (and independently reproduced on a `TU106` negative control), integrated into mainline [`physicsdolphin/nv-uefi-unlocker`](https://github.com/physicsdolphin/nv-uefi-unlocker) as generic **`gpc_unlock = GPCx`** / **`gpc_unlock = all-off`** (targeted for `v2.3.0-rc7`) across **`FLReset+` Turing GPUs** (**RTX 20 `TU102/TU104/TU106`** and **GTX 16 / T-series / CMP `TU116/TU117`**).
 
 Built as a clean, opt-in patch on top of [`physicsdolphin/nv-uefi-unlocker`](https://github.com/physicsdolphin/nv-uefi-unlocker). Upstream `nv-uefi-unlocker` (`v2.3.0-rc5`) previously documented whole-GPC topology latches as impossible to refresh from EFI/runtime; this method proves that **overriding fuse shadows in Pass 1 followed by a clean PCIe Function-Level Reset (FLR) preserves `EN_SW_OVERRIDE=1` and all fuse shadows while forcing stock VBIOS DevInit to re-enumerate the full 6-GPC PRI ring**, followed by Pass 2 FWSEC + Booter re-ignition.
 
@@ -34,19 +34,20 @@ Tested on a retail **Palit GeForce RTX 2060 GamingPro OC 6 GB (`TU104-150-A1`, P
 
 ## Supported & Candidate GPUs
 
-The **Two-Pass PCIe FLR** mechanism applies across the **entire NVIDIA Turing architecture** wherever a GPU has a **whole-disabled GPC** (`STATUS_OPT_GPC != 0`) and Turing's Row-0/1 fuse-shadow re-sense is available.
+The **Two-Pass PCIe FLR** mechanism applies across **NVIDIA Turing GPUs** that have a **whole-disabled GPC** (`STATUS_OPT_GPC != 0`), Row-0/1 fuse-shadow re-sense, **and hardware PCIe Function-Level Reset capability (`PCIe DEVCAP` bit 28 = `1` / `FLReset+`)**.
 
-- **This repository (`patches/tu104-gpc0-flr.patch`):** Original hardware-verified PoC targeting `TU104` / `TU102` / `TU106` with `GPC0` disabled.
-- **Upstream mainline ([`nv-uefi-unlocker` #415](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/415)):** Generalized **`gpc_unlock = GPCx`** supporting **any** disabled `GPCx`, automatic 2/3-PES mask width, ReBAR/Quadro re-apply, and **GTX 16 (`TU116`/`TU117`)** (single clean FLR without needing FEAT Pass 2).
+- **This repository (`patches/tu104-gpc0-flr.patch`):** Original hardware-verified PoC targeting `TU104` / `TU102` / `TU106` (`FLReset+`) with `GPC0` disabled.
+- **Upstream mainline ([`nv-uefi-unlocker` #415](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/415), planned for `v2.3.0-rc7`):** Generalized **`gpc_unlock = GPCx`** / **`gpc_unlock = all-off`** supporting **any** disabled `GPCx`, automatic 2/3-PES mask width, ReBAR/Quadro re-apply, and **GTX 16 (`TU116`/`TU117`)** (single clean FLR without needing FEAT Pass 2).
 
 | GPU / Family | Die | Status | Notes |
 | :--- | :---: | :--- | :--- |
-| **RTX 2060 6 GB (`10DE:1E89`, `GPC0` off)** | `TU104-150` | **Verified live** | Tested on Palit GamingPro OC: **`30 → 44 SM`** (`6/6 GPC`, `2,816 CUDA`, `2× Tensor`), OCCT `0` errors |
-| **RTX 2060 KO / other salvaged RTX 2060 (`GPCn` off, e.g. `GPC3`)** | `TU104-150` | **Supported (upstream `gpc_unlock`)** | In this PoC patch, change bit mask + `OPT_PES_GPCn_DIS` in `src/exp_gpc0.rs`; upstream handles any `GPCx` automatically |
-| **RTX 2060 / 2060 SUPER / CMP 40HX (if whole `GPCn` off)** | `TU106` | **Supported (upstream `gpc_unlock`)** | `die_id = 0x166`; note 6-TPC/GPC dies need 3-bit PES mask `0x7` (auto-derived in upstream mainline) |
-| **Tesla T10 / Quadro RTX / CMP 50HX (whole `GPCn` off)** | `TU102` | **Supported (upstream `gpc_unlock`)** | `die_id = 0x162`; prime whole-GPC candidates (check `STATUS_OPT_GPC` & `[DEF]` with `ssdiag` first; uses 3-bit PES mask `0x7`) |
-| **GTX 1650 (salvaged `TU116`), CMP 30HX (if whole `GPCn` off)** | `TU116` | **Supported (upstream `gpc_unlock`)** | Handled via upstream's clean post-Gen3 FLR path (no FEAT Pass 2 needed since GTX 16 has no Tensor SS clamp) |
-| **GTX 1630 (`8/16 SM`), GTX 1650, NVIDIA T400 (`6/16 SM`) / T600** | `TU117` | **Supported (upstream `gpc_unlock`)** | High probability of whole-disabled GPC on cut-down `TU117` SKUs; uses upstream clean FLR path (no Pass 2 needed) |
+| **RTX 2060 6 GB (`10DE:1E89`, `GPC0` off)** | `TU104-150` | **Verified live** | Tested on Palit GamingPro OC (`FLReset+`): **`30 → 44 SM`** (`6/6 GPC`, `2,816 CUDA`, `2× Tensor`), OCCT `0` errors |
+| **RTX 2060 KO / other salvaged RTX 2060 (`GPCn` off, e.g. `GPC3`)** | `TU104-150` | **Supported (upstream `gpc_unlock`)** | Requires `FLReset+`; in this PoC patch, change bit mask + `OPT_PES_GPCn_DIS` in `src/exp_gpc0.rs`; upstream handles any `GPCx` automatically |
+| **RTX 2060 / 2060 SUPER / CMP 40HX (if whole `GPCn` off)** | `TU106` | **Supported (upstream `gpc_unlock`)** | `die_id = 0x166`; FLR shadow preservation independently verified on full-die `TU106` RTX 2070 by `@physicsdolphin`; 3-bit PES mask `0x7` auto-derived in mainline |
+| **Quadro RTX / CMP 50HX / `FLReset+` `TU102` (whole `GPCn` off)** | `TU102` | **Supported if `FLReset+` (upstream `gpc_unlock`)** | `die_id = 0x162`, 3-bit PES mask `0x7`; check both `STATUS_OPT_GPC` (`ssdiag`) **and** `PCIe DEVCAP` bit 28 = `1` (`FLReset+`, as verified on retail RTX 2080 Ti `0x10008de1`) |
+| **Tesla T10 (`10DE:1E37`, `FLReset-`)** | `TU102` | **Whole-GPC FLR not supported** | Tested by `@physicsdolphin` across 4 cards: endpoint `PCIe DEVCAP = 0x00648de1` (bit 28 = `0`, **`FLReset-`**). Parent-port **SBR cannot replace FLR** (SBR wipes `EN_SW_OVERRIDE` & fuse shadows back to factory). Standard `tpc_unlock` on active GPCs still works |
+| **GTX 1650 (salvaged `TU116`), CMP 30HX (if whole `GPCn` off)** | `TU116` | **Supported if `FLReset+` (upstream `gpc_unlock`)** | Handled via upstream's clean post-Gen3 FLR path (no FEAT Pass 2 needed since GTX 16 has no Tensor SS clamp) |
+| **GTX 1630 (`8/16 SM`), GTX 1650, NVIDIA T400 (`6/16 SM`) / T600** | `TU117` | **Supported if `FLReset+` (upstream `gpc_unlock`)** | High probability of whole-disabled GPC on cut-down `TU117` SKUs; uses upstream clean FLR path (no Pass 2 needed) |
 | **RTX 2070 / 2070 SUPER / 2080 / 2080 Ti / GTX 1650S / 1660 / 1660S (all GPCs active)** | `TU10x` / `TU11x` | **Use standard `tpc_unlock`** | When every GPC is already active (`STATUS_OPT_GPC = 0`) and only individual TPCs are `[OFF]`, standard `nv-uefi-unlocker` (`tpc_unlock = all-off`) unlocks them directly |
 | **RTX 30 (Ampere)** | `GA10x` | **Not supported** | Blocked by hardware gate `SECURE_FUSE_RESENSE_DISABLE (0x821058) = 1`, which disables Row-0/1 re-sense |
 | **RTX 40 (Ada) & RTX 50 (Blackwell)** | `AD10x` / `GB20x` | **Not supported** | Different fuse/floorsweep architecture; Ada uses upstream `nv-uefi-unlocker`'s separate `OVR` race path for `RECONF` TPCs |
@@ -191,7 +192,9 @@ flowchart TD
 > This repository contains **source code, patches, documentation, and sanitized logs only** — it does **not** redistribute any proprietary NVIDIA firmware binaries. All required Turing firmware files are generated/staged by upstream [`physicsdolphin/nv-uefi-unlocker`](https://github.com/physicsdolphin/nv-uefi-unlocker) (`make-usbroot` with its default Turing `all-gates` `v67-tu10x-four-plm.bin` payload — **no custom `doors328` payload is needed** for the default Two-Pass PCIe FLR path).
 
 ### Prerequisites
-- **Hardware:** NVIDIA Turing GPU (`TU104`, `TU102`, or `TU106`) with a **whole-disabled `GPC0`** (`STATUS_OPT_GPC bit 0 == 1`, checkable beforehand with upstream `ssdiag`).
+- **Hardware:** NVIDIA Turing GPU (`TU104`, `TU102`, or `TU106`) with:
+  1. A **whole-disabled `GPC0`** (`STATUS_OPT_GPC bit 0 == 1`, checkable beforehand with upstream `ssdiag`).
+  2. **PCIe Function-Level Reset capability (`PCIe DEVCAP` bit 28 = `1` / `FLReset+`)** — verify via `lspci -vv` (`FLReset+`) or PCIe config space; `FLReset-` cards (such as server Tesla T10 `10de:1e37`) cannot use the FLR two-pass path, and SBR cannot substitute for FLR.
   - *Automatic per-card safety:* `exp_gpc0.rs` dynamically detects the die (`0x162` TU102 / `0x164` TU104 / `0x166` TU106) and reads your card's own `TPC_EDIT_DEFECTIVE` & `TPC_EDIT_DISABLE_CP` registers so factory-defective `[DEF]` TPCs stay protected automatically.
   - *Fail-closed check:* if `GPC0` is not disabled on your card (e.g., another `GPCn` is disabled instead), the loader safely refuses without modifying any registers. *(Adapting to a different disabled `GPCn` only requires changing the bit mask on `OPT_GPC_DISABLE`/`CTRL_OPT_GPC` and the `OPT_PES_GPCn_DIS` offset in `src/exp_gpc0.rs`.)*
 - **Build toolchain:** Git + [Rust](https://rustup.rs/) with the UEFI target:
@@ -250,6 +253,10 @@ Expected USB root layout:
 
 ## 6. Known Quirks & Hardware Limits
 
+- **Hardware `FLReset+` Required (SBR Cannot Replace FLR):** Follow-up hardware validation by `@physicsdolphin` ([#415](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/415)) confirmed two crucial rules:
+  1. **Independent `TU106` confirmation:** On a full-die `TU106` RTX 2070, PCIe FLR preserved `EN_SW_OVERRIDE=1` + fuse shadows cleanly and Pass 2 restored `FEAT_PLM`/`SS0`/`SS1`, confirming the exact mechanism across Turing dies.
+  2. **`FLReset-` cards (e.g. Tesla T10 `10DE:1E37`) cannot use whole-GPC FLR, and SBR is not a substitute:** All 4 tested Tesla T10 cards advertise `PCIe DEVCAP = 0x00648de1` (bit 28 = `0`, `FLReset-`), whereas a retail RTX 2080 Ti `TU102` in the same host advertises `0x10008de1` (bit 28 = `1`, `FLReset+`). Testing a parent-port **Secondary Bus Reset (SBR)** on T10 wiped `EN_SW_OVERRIDE=0`, `STAT_GPC=0x1`, and all TPC/PES shadows back to factory instead of preserving them across DevInit.
+- **Avoid S3 Sleep with Modified Topology:** Use S4 hibernate or a clean shutdown/restart instead of S3 sleep while running with an unlocked GPC/TPC topology.
 - **Card Name & PCI ID Stay `RTX 2060` (`10DE:1E89`):** Because the VBIOS is never modified or flashed, Windows and GPU-Z still display `NVIDIA GeForce RTX 2060` (`90.04.63.00.F7`), while GPU-Z `2.72.0`, `nvapi64.dll`, `nvcuda.dll` (all 44 distinct `%smid` `0..43`), `ssdiag`, DirectX, and 3D benchmarks all natively report and utilize the full **44 SM / 2,816 Unified CUDA / 176 TMUs**.
 - **Memory Bus / L2 / ROPs & Hardware BGA Mod Notes:** Retail 6 GB RTX 2060 PCBs physically populate only 6 GDDR6 chips (`192-bit`, 3 FBP controllers); the remaining 2 footprints are empty. Software-only DRAM-less L2/ROP unlocking is blocked by Turing's silicon wiring (no inter-FBP `LTC → FBPA` crossbar and global `NUM_ACTIVE_LTCS` address/ROP/CBC hashing). For hardware modders considering BGA GDDR6 soldering (including **`256-bit / 8 GB`** full-FBP and **`224-bit / 7 GB` `HALF_FBPA`** single-healthy-LTC blueprints + pre-solder defect fuse screening), plus a complete `TU104-150` fixed-function engine audit (`NVDEC1`, `NVENC`, `CE`, `L2 slices`), see **[`docs/tu104-fbp-ltc-rop-nvdec-research.md`](docs/tu104-fbp-ltc-rop-nvdec-research.md)**.
 - **VRM & Power Limits:** Unlocking 30 → 44 SM increases power density. On a single 8-pin + PCIe slot card (`225 W` electrical limit), staying around `105%–115%` (`199–218 W`) with proper fan curves and confirming stability in OCCT is recommended over running 225 W continuously.
