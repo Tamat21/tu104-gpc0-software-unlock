@@ -101,23 +101,27 @@ Retail RTX 2060 `TU104-150-A1` boards use a salvaged `TU104` die (up to 6 GPCs �
 | :---: | :---: |
 | ![44 SM OC PL115](assets/5_44sm_oc_pl115_18889.png) | ![OCCT 44 SM Pass](assets/6_occt_44sm_pl115_pass.png) |
 
-### GPU-Z & Actual Active Hardware Specs (Why GPU-Z Shows `2304` While `2816` CUDA Run)
+### GPU-Z Verification & Core Count Breakdown (`1,920` → `2,304` → `2,816` CUDA)
 
-<p align="center">
-  <img src="assets/7_gpuz_readout_quirk.png" width="360" alt="GPU-Z 2.72.0 readout on TU104 RTX 2060 unlocked to 44 SM" />
-</p>
+| Stage 1: Standard TPC Unlock (`5/6 GPC`, `GPC0` OFF) — `36 SM / 2,304 CUDA / 144 TMUs` *(stock clocks)* | **Stage 2: This Method — Two-Pass FLR (`6/6 GPC`, `GPC0` ON) — `44 SM / 2,816 CUDA / 176 TMUs`** *(OC + PL 115%)* |
+| :---: | :---: |
+| <img src="assets/7_gpuz_36sm_2304_stage1.png" width="330" alt="GPU-Z 2.72.0 Stage 1 standard unlock 36 SM 2304 Unified 144 TMUs without GPC0" /> | <img src="assets/8_gpuz_44sm_2816.png" width="330" alt="GPU-Z 2.72.0 Stage 2 Two-Pass FLR GPC0 unlock 44 SM 2816 Unified 176 TMUs" /> |
 
-| Hardware Unit | Stock RTX 2060 (`TU104-150`) | GPU-Z `2.72.0` Display | **Actual Active (`nvapi64` / `nvcuda` / `ssdiag` / DX12)** | Gain vs Stock |
+| Hardware Unit | Stock RTX 2060 (`TU104-150`, `5/6 GPC`) | Stage 1: Standard TPC Unlock (`5/6 GPC`, `GPC0` OFF) | **Stage 2: Two-Pass FLR `GPC0` Unlock (`6/6 GPC`, `GPC0` ON)** | Total Gain vs Stock |
 | :--- | :---: | :---: | :---: | :---: |
-| **Active GPCs** | `5 / 6` (`GPC0` off) | `5` (`GPC1..5` only) | **`6 / 6`** (`RING_ENUM_GPC = 6`, `GR_TOPO = 0x06030006`) | **`+1 GPC`** |
+| **Active GPCs** | `5 / 6` (`GPC0` off) | `5 / 6` (`GPC0` still off) | **`6 / 6`** (`RING_ENUM_GPC = 6`, `GR_TOPO = 0x06030006`) | **`+1 GPC`** |
 | **TPCs / SMs** | `15 TPC` / `30 SM` | `18 TPC` / `36 SM` | **`22 TPC` / `44 SM`** (all 44 `%smid` `0..43` verified) | **`+14 SM` (`+46.7%`)** |
-| **CUDA Cores (Shaders)** | `1,920` | `2,304 Unified` | **`2,816 CUDA`** *(above RTX 2070 SUPER's `2,560`)* | **`+896 CUDA` (`+46.7%`)** |
-| **TMUs** | `120` | `144` | **`176 TMUs`** | **`+56 TMUs`** |
-| **RT Cores** | `30` | *(not listed)* | **`44 RT Cores`** | **`+14 RT`** |
-| **Tensor Cores** | `240` (`0.5×` rate) | *(not listed)* | **`352 Tensor`** (**full `2×` rate**, `77.83 TFLOPS`) | **`+112` + `2.62×` speed** |
-| **ROPs / L2 / VRAM** | `48` / `3 MB` / `6 GB 192-bit` | `48` / `6144 MB 192-bit` | `48 ROPs` / `3 MB L2` / `6 GB 192-bit` (`ReBAR 8 GB`) | Unchanged (3 FBPs) |
+| **CUDA Cores (GPU-Z Shaders)** | `1,920 Unified` | `2,304 Unified` *(RTX 2070 count)* | **`2,816 Unified`** *(above RTX 2070 SUPER's `2,560`)* | **`+896 CUDA` (`+46.7%`)** |
+| **TMUs (GPU-Z)** | `120` | `144` | **`176 TMUs`** (`340.9 GTexel/s` @ OC) | **`+56 TMUs`** |
+| **RT Cores** | `30` | `36` | **`44 RT Cores`** | **`+14 RT`** |
+| **Tensor Cores** | `240` (`0.5×` rate) | `288` (`2×` rate, `71.82 TFLOPS`) | **`352 Tensor`** (**full `2×` rate**, `77.83 TFLOPS`) | **`+112` + `2.62×` speed** |
+| **ROPs / L2 / VRAM (GPU-Z)** | `48` / `3 MB` / `6144 MB 192-bit` | `48` / `3 MB` / `6144 MB 192-bit` | `48 ROPs` / `3 MB L2` / `6144 MB 192-bit` (`ReBAR Enabled`) | Unchanged (3 FBPs) |
 
-> **Why GPU-Z shows `2304 Unified / 144 TMUs`:** GPU-Z `2.72.0` reads the unlocked TPCs inside `GPC1..5` (`18 TPC × 128 = 2,304`) but skips `GPC0` (`+4 TPC / +8 SM / +512 CUDA / +32 TMUs`) on `10DE:1E89`. Meanwhile `nvapi64.dll`, `nvcuda.dll` (verified on all 44 distinct `%smid`), `ssdiag`, DirectX, and 3D games/benchmarks detect and actively utilize all **2,816 CUDA cores**.
+> **Important notes so nobody gets confused reading GPU-Z:**
+> - **Why `Name` still says `NVIDIA GeForce RTX 2060` (`Device ID: 10DE 1E89`, `BIOS 90.04.63.00.F7`):** No VBIOS flash or PCI ID spoofing is used — the unlock is 100% volatile/reversible, so Windows and GPU-Z keep the factory card name while natively reporting the unlocked **`2816 Unified`** shaders and **`48 / 176`** ROPs/TMUs.
+> - **Why two screenshots (`2304` vs `2816`) are shown:** `2304 Unified / 144 TMUs` (`36 SM`) is **Stage 1** (ordinary `GPC1..5` TPC unlock *before* waking `GPC0`). **`2816 Unified / 176 TMUs` (`44 SM`)** is **Stage 2** (**this Two-Pass PCIe FLR method** with `GPC0` awake — `+512 CUDA / +32 TMUs` directly from `GPC0`, confirmed straight inside GPU-Z `2.72.0` as well as `nvapi64`, `nvcuda`, and `ssdiag`).
+> - **Why VRAM / Bus / ROPs stay `6144 MB / 192-bit / 48 ROPs`:** The retail 6 GB PCB only has 6 GDDR6 chips (3 FBPs) physically populated; the other 2 memory sites are empty.
+> - **Why clocks on the `2816` screenshot show `1472 / 2000 / 1937 MHz` (`Default: 1365 / 1750 / 1830 MHz`):** The daily MSI Afterburner OC profile (`+107 MHz` core / `+1000 MHz` effective GDDR6, PL 115%) is active; default VBIOS clocks remain unchanged.
 
 ---
 
@@ -246,7 +250,7 @@ Expected USB root layout:
 
 ## 6. Known Quirks & Hardware Limits
 
-- **GPU-Z Shader/TMU Readout Quirk:** On `TU104 10DE:1E89`, GPU-Z (`2.72.0`) only counts TPCs from `GPC1..5` and displays `2304 Unified / 144 TMUs`, while `nvapi64.dll`, `nvcuda.dll` (all 44 distinct `%smid` `0..43`), `ssdiag`, DirectX, and 3D benchmarks all detect and actively utilize all **44 SM / 2,816 CUDA / 176 TMUs**.
+- **Card Name & PCI ID Stay `RTX 2060` (`10DE:1E89`):** Because the VBIOS is never modified or flashed, Windows and GPU-Z still display `NVIDIA GeForce RTX 2060` (`90.04.63.00.F7`), while GPU-Z `2.72.0`, `nvapi64.dll`, `nvcuda.dll` (all 44 distinct `%smid` `0..43`), `ssdiag`, DirectX, and 3D benchmarks all natively report and utilize the full **44 SM / 2,816 Unified CUDA / 176 TMUs**.
 - **Memory Bus / L2 / ROPs & Hardware BGA Mod Notes:** Retail 6 GB RTX 2060 PCBs physically populate only 6 GDDR6 chips (`192-bit`, 3 FBP controllers); the remaining 2 footprints are empty. Software-only DRAM-less L2/ROP unlocking is blocked by Turing's silicon wiring (no inter-FBP `LTC → FBPA` crossbar and global `NUM_ACTIVE_LTCS` address/ROP/CBC hashing). For hardware modders considering BGA GDDR6 soldering (including **`256-bit / 8 GB`** full-FBP and **`224-bit / 7 GB` `HALF_FBPA`** single-healthy-LTC blueprints + pre-solder defect fuse screening), plus a complete `TU104-150` fixed-function engine audit (`NVDEC1`, `NVENC`, `CE`, `L2 slices`), see **[`docs/tu104-fbp-ltc-rop-nvdec-research.md`](docs/tu104-fbp-ltc-rop-nvdec-research.md)**.
 - **VRM & Power Limits:** Unlocking 30 → 44 SM increases power density. On a single 8-pin + PCIe slot card (`225 W` electrical limit), staying around `105%–115%` (`199–218 W`) with proper fan curves and confirming stability in OCCT is recommended over running 225 W continuously.
 
