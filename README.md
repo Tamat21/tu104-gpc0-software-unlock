@@ -316,3 +316,14 @@ Expected USB root layout:
 
 - Built on top of **[`physicsdolphin/nv-uefi-unlocker`](https://github.com/physicsdolphin/nv-uefi-unlocker)** — all upstream UEFI loader infrastructure, Turing FWSEC/Booter ignition, `doors328` PLM unlocking, `cmp_fuse_core`, `tb::flr_phase`, and `NATIVE-GOP` recovery belong to the upstream authors.
 - Licensed under the **GNU General Public License v2.0** — see [`LICENSE`](LICENSE).
+
+---
+
+## Related Hardware & Reverse Engineering Projects
+
+| Project | Focus | Verified Result |
+| :--- | :--- | :--- |
+| **[tu104-gpc0-software-unlock](https://github.com/Tamat21/tu104-gpc0-software-unlock)** | Pure-software volatile whole-GPC0 unlock on NVIDIA Turing `TU104` (Two-Pass PCIe FLR, merged in `nv-uefi-unlocker v2.3.0-rc7`) | RTX 2060: `30 → 44 SM` (`2,816 CUDA`, `+46.7%`), `2× Tensor` |
+| **[ga104m-ampere-unlock-research](https://github.com/Tamat21/ga104m-ampere-unlock-research)** | Zero-solder PCH GPIO power-glitch, volatile `46 → 48 SM` unlock & PL3 `GSP FWSEC` PIO execution on Ampere `GA104M` | RTX 3070 Ti Laptop: `DSOV=0`, `48/48 SM` (`6,144 CUDA`), Zero-Code-43 Rust UEFI tool |
+| **[nv-ssdiag-analyzer](https://github.com/Tamat21/nv-ssdiag-analyzer)** ([Live App](https://tamat21.github.io/nv-ssdiag-analyzer/)) | 100% client-side `ssdiag.txt` & `loader.log` analyzer, interactive `GPC × TPC` die map, safe `tx.ini` generator & privacy sanitizer | Turing / Ampere / Ada / Blackwell (`684` logs verified) |
+| **[nvme-hidden-bottlenecks-unlock](https://github.com/Tamat21/nvme-hidden-bottlenecks-unlock)** ([v1.0.0](https://github.com/Tamat21/nvme-hidden-bottlenecks-unlock/releases)) | Zero-BIOS-flash UEFI PCIe `MPS 128B → 256B` auto-unlocker (Intel/AMD), Win11 native `nvmedisk.sys` & modded Solidigm driver RE audit | `+332 MB/s` Seq Read, `+30–171%` 4K IOPS, `−50%` CPU |
